@@ -29,7 +29,8 @@ export function drawNotice(ctx, state) {
   }
   const w = Math.min(580, Math.max(340, textWidth(ctx, notice.sub, 14, 'normal') + 70));
   const slide = Math.min(1, age * 6);
-  const top = 172 + (1 - slide) * -10;
+  // Below the call plate in the top corner of the ice.
+  const top = 190 + (1 - slide) * -10;
   card(ctx, BANNER_X - w / 2, top, w, 78, { radius: 16, rim: `${tone}aa` });
   ctx.fillStyle = tone;
   ctx.fillRect(BANNER_X - 40, top + 1, 80, 3);
@@ -105,8 +106,8 @@ function drawPointsMedallion(ctx, x, y, points, team) {
   haloText(ctx, team >= 0 ? String(points) : '0', x, y + 15, { size: 42, weight: '800', color: '#1a1004', align: 'center', haloWidth: 0 });
 }
 
-/** The measure at the end of an end: dimmed ice, a tape to each counting stone, and the score. */
-export function drawEndReview(ctx, camera, state, time) {
+/** The measure on the ice, drawn under the camera's zoom: dimmed ice and a tape to each counting stone. */
+export function drawMeasure(ctx, camera, state, time) {
   const result = state.endResult;
   if (!result) return;
   const cx = worldToScreenX(camera, SHEET.farTeeX);
@@ -159,16 +160,25 @@ export function drawEndReview(ctx, camera, state, time) {
   ctx.arc(cx, cy, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
+}
+
+/** The end's result on a card in the top corner of the ice, at screen size over the zoomed view. */
+export function drawEndResultCard(ctx, state) {
+  const result = state.endResult;
+  if (!result) return;
+  const reveal = Math.min(1, state.phaseTime / 1.2);
   const text = describeEndResult(result, state.match.hammer);
   const color = text.team >= 0 ? TEAMS[text.team].text : UI.gold;
+  ctx.save();
   ctx.globalAlpha = reveal;
+  const w = 540;
+  const left = 18;
   // The result card springs up from a little smaller than its size, overshooting once.
   const grow = 0.84 + 0.16 * easeOutBack(Math.min(1, state.phaseTime / 0.45));
-  ctx.translate(BANNER_X, 220);
+  ctx.translate(left + w / 2, 220);
   ctx.scale(grow, grow);
-  ctx.translate(-BANNER_X, -220);
-  const w = 580;
-  const left = BANNER_X - w / 2;
+  ctx.translate(-(left + w / 2), -220);
   card(ctx, left, 162, w, 116, { radius: 18, rim: color });
   drawPointsMedallion(ctx, left + 62, 220, result.points, text.team);
   const tx = left + 116;

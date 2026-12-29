@@ -1,7 +1,8 @@
 // Everything around the sheet that gives Lantern Lake its night: the dark frozen lake with the
 // aurora rippling in its reflection, snowbanks heaped against the boards, pines seen from above,
-// lantern posts along both sides with strings of bulbs, and a light snowfall drifting over it all.
-// (The light the lanterns throw onto the ice is night-lighting.js.)
+// lantern posts along both sides with strings of bulbs, a light snowfall drifting over it all, and
+// the strip of starry, aurora-lit sky behind the scoreboard. (The light the lanterns throw onto the
+// ice is night-lighting.js.)
 import { SHEET } from '../core/sheet-geometry.js';
 import { SCREEN, VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 
@@ -147,12 +148,38 @@ export function drawSurroundings(ctx, camera, time) {
   drawSnowbank(ctx, camera, 1);
 }
 
+/** A strip of the night sky with stars and the aurora rippling across it: the top bar's backdrop. */
+export function drawAuroraSky(ctx, x, y, w, h, time) {
+  if (!auroraTexture) auroraTexture = makeAuroraTexture();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 80; i += 1) {
+    ctx.globalAlpha = (0.2 + 0.5 * hash(i * 3.3)) * (0.75 + 0.25 * Math.sin(time * 1.7 + i * 2.3));
+    ctx.fillRect(x + hash(i * 5.1) * w, y + hash(i * 9.7) * h, 1.3, 1.3);
+  }
+  // The aurora's bands squeezed into the strip, drifting slowly east.
+  ctx.globalCompositeOperation = 'screen';
+  const drift = (time * 9) % 1600;
+  for (const [alpha, lift] of [
+    [0.85 + 0.1 * Math.sin(time * 0.5), 0],
+    [0.45, 18],
+  ]) {
+    ctx.globalAlpha = alpha;
+    for (let px = x - drift - lift * 7; px < x + w; px += 1600) ctx.drawImage(auroraTexture, px, y - 46 - lift, 1600, h + 70);
+  }
+  ctx.restore();
+}
+
 /** World x of every lantern post near the camera's view, along both boards. */
 export function lanternPostXs(camera) {
   const xs = [];
   const first = Math.max(0, Math.floor((camera.x - 9) / LANTERN_SPACING));
   for (let i = first; i <= first + 6; i += 1) {
-    const x = 0.6 + i * LANTERN_SPACING;
+    // Set off the tee, back and hog lines so no lantern's reflection lies along one of them.
+    const x = 3.25 + i * LANTERN_SPACING;
     if (x <= SHEET.length) xs.push(x);
   }
   return xs;
@@ -246,11 +273,17 @@ export function drawLanterns(ctx, camera, time) {
   }
 }
 
-/** Snowflakes drifting down the screen, nudged as the camera pans. */
+/**
+ * Snowflakes drifting down the screen, nudged as the camera pans: fine far flakes, and a few big
+ * soft ones close to the eye that tumble slowly and catch the lantern light.
+ */
 export function drawSnowfall(ctx, camera, time, dt) {
   if (flakes.length === 0) {
     for (let i = 0; i < 90; i += 1) {
       flakes.push({ x: hash(i) * SCREEN.width, y: hash(i + 100) * SCREEN.height, r: 0.8 + hash(i + 200) * 1.8, speed: 14 + hash(i + 300) * 26, sway: hash(i + 400) * 6 });
+    }
+    for (let i = 0; i < 14; i += 1) {
+      flakes.push({ x: hash(i + 500) * SCREEN.width, y: hash(i + 600) * SCREEN.height, r: 3.5 + hash(i + 700) * 4, speed: 9 + hash(i + 800) * 8, sway: hash(i + 900) * 6, near: true });
     }
   }
   const pan = lastCameraX === null ? 0 : (camera.x - lastCameraX) * VIEW.scale;
@@ -265,6 +298,19 @@ export function drawSnowfall(ctx, camera, time, dt) {
     }
     if (flake.x < -10) flake.x += SCREEN.width + 20;
     if (flake.x > SCREEN.width + 10) flake.x -= SCREEN.width + 20;
+    if (flake.near) {
+      const soft = ctx.createRadialGradient(flake.x, flake.y, 0, flake.x, flake.y, flake.r * 1.6);
+      soft.addColorStop(0, 'rgba(255,250,240,0.55)');
+      soft.addColorStop(0.45, 'rgba(255,240,215,0.22)');
+      soft.addColorStop(1, 'rgba(255,240,215,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = soft;
+      ctx.beginPath();
+      ctx.arc(flake.x, flake.y, flake.r * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      continue;
+    }
     ctx.globalAlpha = 0.35 + flake.r * 0.2;
     ctx.beginPath();
     ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);

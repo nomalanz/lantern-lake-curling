@@ -72,8 +72,8 @@ async function wheel(p, notches) {
     await sleep(15);
   }
 }
-/** Logical screen position of a point on the sheet, from the game's own camera. */
-const sheetPoint = (x, y) => evaluate(`import('/src/game/rink-camera.js').then((m) => ({ x: m.worldToScreenX(window.__lantern.camera, ${x}), y: m.worldToScreenY(${y}) }))`);
+/** Logical screen position of a point on the sheet, from the game's own camera (zoom included). */
+const sheetPoint = (x, y) => evaluate(`import('/src/game/rink-camera.js').then((m) => m.worldToScreen(window.__lantern.camera, ${x}, ${y}))`);
 
 async function snapshot() {
   return evaluate(`(() => {

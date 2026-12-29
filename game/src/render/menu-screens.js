@@ -418,9 +418,9 @@ export function drawHelpOverlay(ctx) {
   haloText(ctx, 'KEYS AT A GLANCE', 96, 472, { size: 14, color: UI.teal, spacing: 2, haloWidth: 0 });
   drawKeyRow(ctx, 96, 506, [
     { keys: ['Mouse'], text: 'move the broom' },
-    { keys: ['Wheel'], text: 'weight' },
-    { keys: ['W', 'S'], text: 'weight' },
+    { keys: ['Wheel', 'W', 'S'], text: 'weight' },
     { keys: ['1 – 5'], text: 'presets' },
+    { keys: ['Z'], text: 'house close-up' },
   ]);
   drawKeyRow(ctx, 96, 544, [
     { keys: ['Right-click'], text: 'turn' },

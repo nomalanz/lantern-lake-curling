@@ -15,7 +15,7 @@ const KEY_HINTS = [
   ['Wheel · W S', 'weight'],
   ['Right-click · Q E', 'turn'],
   ['Click · Space', 'throw'],
-  ['T', "skip's call"],
+  ['Z', 'close-up'],
   ['H', 'help'],
   ['P', 'pause'],
 ];
@@ -111,9 +111,9 @@ function drawAimPanel(ctx, state) {
   else if (human) who += ' · YOUR SHOT';
   else who += "' SKIP";
   haloText(ctx, who, 16, 676, { size: 18, weight: '800', color: colors.text, spacing: 0.8 });
-  // The call itself is on the plate over the sheet; this line says where the end stands.
-  const standing = `Stone ${stoneNumber} of ${state.match.stonesPerTeam}${state.lie ? ' · ' + state.lie.text : ''}`;
-  const status = state.hintJob || (!human && !state.plan) ? 'The skip is reading the ice...' : standing;
+  // The call is on the plate and the lie in the top bar; this line says which stone and what to do.
+  let status = `Stone ${stoneNumber} of ${state.match.stonesPerTeam} · ${human ? 'T asks your skip for a call' : 'the broom is set'}`;
+  if (state.hintJob || (!human && !state.plan)) status = 'The skip is reading the ice...';
   haloText(ctx, status, 16, 698, { size: 13, weight: 'normal', color: UI.text });
 
   drawWeightGauge(ctx, aim.weight);

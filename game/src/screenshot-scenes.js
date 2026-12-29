@@ -129,6 +129,9 @@ function pilotPlan(state, random, scene, isTarget) {
 export function stageScene(name, state, step) {
   const scene = SCENES[name] ?? SCENES.cover;
   startMatch(state, { mode: 'cpu', level: 'provincial', ends: 4 });
+  // Plan each AI shot within one tick, so when it throws (and so every animation's clock) never
+  // depends on how fast this machine is. The shots chosen are the same either way.
+  state.planBudgetMs = Infinity;
   const random = createSeededRandom(state.seed * 7 + 3);
   const finish = (reached) => ({ time: state.clock, reached, end: state.match.endNumber, throwIndex: state.match.throwIndex, lie: lieCounts(state) });
   let plan = null;
@@ -152,7 +155,8 @@ export function stageScene(name, state, step) {
     const target = scene.planFits ? fittingThrow === key : wanted;
     if (state.phase === PHASE.AIM && isHumanTurn(state)) {
       if (scene.stopInAim && target) {
-        step(1 / 60, intents);
+        // The player takes a moment over the call: the camera settles on the house and the broom.
+        for (let t = 0; t < 2.5; t += 1 / 60) step(1 / 60, intents);
         return finish(true);
       }
       intents.throwPressed = true;

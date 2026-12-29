@@ -1,14 +1,15 @@
-// One frame of the game, layer by layer: the lake and the sheet, lantern light, brush marks and
-// stone trails, the shot guides, the stones and their speed streaks, the curlers, flying frost,
-// snowfall and the night vignette, then the scoreboard, the control panel, announcements and
-// whichever screen is over the match.
-import { STONE_RADIUS } from '../core/sheet-geometry.js';
+// One frame of the game, layer by layer. Under the camera's zoom: the lake and the sheet, lantern
+// light, brush marks and stone trails, the shot guides, the stones and their speed streaks, the
+// curlers, flying frost and the measure. Then, at screen size: the guides' labels and the skip's
+// shouts, snowfall and the night vignette, the call plate, the scoreboard, the control panel,
+// announcements and whichever screen is over the match.
+import { SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { scoreEnd } from '../core/match-rules.js';
 import { PHASE, currentAim, thrower } from '../game/match-session.js';
-import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
-import { drawSkip, drawSweepers, drawThrower, sweeperPositions } from './curler-figures.js';
+import { VIEW, applyZoom, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { drawCelebration, drawSkip, drawSweepers, drawThrower, sweeperPositions } from './curler-figures.js';
 import { drawControlPanel } from './control-panel.js';
-import { drawEndReview, drawNotice } from './end-review.js';
+import { drawEndResultCard, drawMeasure, drawNotice } from './end-review.js';
 import { drawBrushMarks, drawIceParticles, drawSettleRipples } from './ice-effects.js';
 import { drawIceSheet } from './ice-sheet.js';
 import { drawHelpOverlay, drawMatchOver, drawPauseOverlay, drawTitleScreen } from './menu-screens.js';
@@ -47,6 +48,7 @@ function drawStones(ctx, camera, state) {
 /** The shot on the plate: live while it is being called, then the call made at the release. */
 function drawCallPlate(ctx, state) {
   let call = null;
+  let grow = 1;
   if (state.phase === PHASE.AIM) {
     const team = thrower(state);
     const plan = state.humans[team] ? state.hint : state.plan;
@@ -54,16 +56,56 @@ function drawCallPlate(ctx, state) {
     if (state.humans[team] || plan) call = { team, ...nameShotCall(plan, currentAim(state), TEAMS[1 - team].name) };
   } else if (state.phase === PHASE.DELIVER || state.phase === PHASE.RUN) {
     call = state.call;
+    // The call is stamped as the stone leaves the hack.
+    if (state.phase === PHASE.DELIVER) grow = 1 + 0.14 * Math.max(0, 1 - state.phaseTime / 0.3);
   }
   if (!call) return;
   const aiTeam = state.humans.indexOf(false);
   const note = state.mode === 'cpu' && aiTeam >= 0 ? `${TEAMS[aiTeam].name.toUpperCase()} AI · ${AI_LEVELS[state.levelKey].name.toUpperCase()}` : null;
-  drawShotCallPlate(ctx, call, call.team, note);
+  drawShotCallPlate(ctx, call, call.team, note, grow);
 }
 
-/** The match view: everything on and around the sheet, then the HUD. */
+/** Behind the house, where a club gathers to celebrate the end it has won: the three spots clearest of stones. */
+function cheerSpots(stones) {
+  const inPlay = stones.filter((stone) => stone.inPlay);
+  const room = (spot) => Math.min(9, ...inPlay.map((stone) => Math.hypot(stone.x - spot.x, stone.y - spot.y)));
+  return [-1.05, -0.35, 0.35, 1.05]
+    .map((y) => ({ x: SHEET.farTeeX + 2.5, y, facing: Math.PI }))
+    .map((spot) => ({ spot, room: room(spot) }))
+    .sort((a, b) => b.room - a.room)
+    .slice(0, 3)
+    .map(({ spot }) => spot);
+}
+
+/** The skip, thrower and sweepers for the moment of the end: calling, throwing, sweeping, cheering. */
+function drawCurlers(ctx, camera, state, time) {
+  const phase = state.phase;
+  const active = state.active;
+  if (phase === PHASE.AIM || phase === PHASE.DELIVER || phase === PHASE.RUN) {
+    const team = phase === PHASE.AIM ? thrower(state) : active.team;
+    const callout = state.callout;
+    const calling = phase === PHASE.RUN && callout !== null && callout.team === team && state.clock - callout.time < 1.5;
+    drawSkip(ctx, camera, team, state.aim[team].broom, active, time, calling);
+  }
+  if ((phase === PHASE.DELIVER || phase === PHASE.RUN) && state.delivery) drawThrower(ctx, camera, state.delivery.stone.team, state.delivery.throwerX, phase === PHASE.DELIVER);
+  if (phase === PHASE.RUN && active.inPlay && active.moving) {
+    drawSweepers(ctx, camera, active.team, sweeperPositions(active, state.sweepLevel, state.clock), state.clock, state.sweepLevel);
+  }
+  // Once the stone stops, its sweepers stay beside it: cheering if it left their club lying shot.
+  if (phase === PHASE.SETTLE && active && active.inPlay) {
+    const cheering = scoreEnd(state.match.stones).team === active.team;
+    const beside = sweeperPositions(active, 0, state.clock);
+    drawSkip(ctx, camera, active.team, state.aim[active.team].broom, null, time, cheering);
+    if (cheering) drawCelebration(ctx, camera, active.team, beside.map(({ body, facing }) => ({ x: body.x, y: body.y, facing })), time);
+    else drawSweepers(ctx, camera, active.team, beside, time, 0, false);
+  }
+}
+
+/** The match view: the sheet and everything on it under the camera's zoom, then labels and the HUD. */
 function drawMatch(ctx, state, camera, effects, time, dt) {
   const phase = state.phase;
+  ctx.save();
+  applyZoom(ctx, camera);
   drawSurroundings(ctx, camera, time);
   drawIceSheet(ctx, camera);
   drawLanternPools(ctx, camera, time);
@@ -78,23 +120,22 @@ function drawMatch(ctx, state, camera, effects, time, dt) {
     const result = scoreEnd(state.match.stones);
     drawCountingMarks(ctx, camera, result.counting, result.team, time);
   }
-  if (phase === PHASE.AIM || phase === PHASE.DELIVER || phase === PHASE.RUN) {
-    const team = phase === PHASE.AIM ? thrower(state) : state.active.team;
-    drawSkip(ctx, camera, team, state.aim[team].broom, state.active);
-  }
-  if ((phase === PHASE.DELIVER || phase === PHASE.RUN) && state.delivery) drawThrower(ctx, camera, state.delivery.stone.team, state.delivery.throwerX, phase === PHASE.DELIVER);
-  if (phase === PHASE.RUN && state.active.inPlay && state.active.moving) {
-    drawSweepers(ctx, camera, state.active.team, sweeperPositions(state.active, state.sweepLevel, state.clock));
-  }
+  drawCurlers(ctx, camera, state, time);
   drawIceParticles(ctx, camera, effects);
+  if (phase === PHASE.END_REVIEW) {
+    drawMeasure(ctx, camera, state, time);
+    if (state.endResult && state.endResult.team >= 0) drawCelebration(ctx, camera, state.endResult.team, cheerSpots(state.match.stones), time);
+  }
+  ctx.restore();
+
   if (phase === PHASE.AIM) drawAimPreviewLabels(ctx, camera, state.preview, state.match.stones);
   if (phase === PHASE.RUN && state.active) drawSweepForecastLabels(ctx, camera, state.sweepGuide, state.active.team);
   if (phase === PHASE.RUN) drawCallout(ctx, camera, state.callout, state.active, state.clock);
   drawSnowfall(ctx, camera, time, dt);
   drawNightVignette(ctx);
   drawCallPlate(ctx, state);
-  if (phase === PHASE.END_REVIEW) drawEndReview(ctx, camera, state, time);
-  drawScoreboard(ctx, state);
+  if (phase === PHASE.END_REVIEW) drawEndResultCard(ctx, state);
+  drawScoreboard(ctx, state, time);
   drawSheetMinimap(ctx, state, camera);
   drawControlPanel(ctx, state);
   drawNotice(ctx, state);

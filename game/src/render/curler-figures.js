@@ -1,6 +1,7 @@
 // The curlers seen from above, in their club jackets and toques: the skip holding the broom where
-// the shot is aimed, the thrower sliding out of the hack in a low lunge, and the two sweepers who
-// run beside the stone and scrub the ice in front of it, brushes swinging when they sweep.
+// the shot is aimed (working it while they call the sweep), the thrower sliding out of the hack in
+// a low lunge, the two sweepers who shuffle beside the stone and throw their weight into every
+// stroke, and a club jumping and swinging its brooms when a shot or an end goes its way.
 import { SHEET } from '../core/sheet-geometry.js';
 import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
@@ -110,10 +111,22 @@ function figureShadow(ctx, x, y, rx, ry, angle) {
   ctx.restore();
 }
 
-/** A standing curler at screen (x, y) facing `facing` radians, holding a broom whose pad is at screen `pad`. */
-function drawStandingCurler(ctx, team, x, y, facing, pad) {
+/**
+ * A standing curler at screen (x, y) facing `facing` radians, holding a broom whose pad is at
+ * screen `pad`. `pose.hop` (0 to 1) lifts them off the ice in a jump, so they grow and their
+ * shadow stays behind; `pose.step` (-1 to 1) shuffles the boots as they walk.
+ */
+function drawStandingCurler(ctx, team, x, y, facing, pad, pose = {}) {
+  const { hop = 0, step = 0 } = pose;
   const colors = TEAMS[team];
-  figureShadow(ctx, x + 0.1 * K, y + 0.12 * K, 0.36 * K, 0.27 * K, facing);
+  figureShadow(ctx, x + 0.1 * K, y + 0.12 * K, 0.36 * K * (1 - 0.18 * hop), 0.27 * K * (1 - 0.18 * hop), facing);
+  ctx.save();
+  if (hop > 0) {
+    const lift = 1 + 0.16 * hop;
+    ctx.translate(x - 0.05 * K * hop, y - 0.08 * K * hop);
+    ctx.scale(lift, lift);
+    ctx.translate(-x, -y);
+  }
   const toPad = Math.atan2(pad.y - y, pad.x - x);
   const reach = { x: x + Math.cos(toPad) * 0.12 * K, y: y + Math.sin(toPad) * 0.12 * K };
   const handA = lerp(reach, pad, 0.16);
@@ -121,10 +134,10 @@ function drawStandingCurler(ctx, team, x, y, facing, pad) {
   const cos = Math.cos(facing);
   const sin = Math.sin(facing);
   const local = (ahead, side) => ({ x: x + cos * ahead * K - sin * side * K, y: y + sin * ahead * K + cos * side * K });
-  // Boots planted apart, toes showing in front of the body.
+  // Boots planted apart, toes showing in front of the body; walking, they shuffle in turn.
   ctx.fillStyle = PANTS;
   for (const side of [-1, 1]) {
-    const boot = local(0.1, side * 0.13);
+    const boot = local(0.1 + side * step * 0.05, side * 0.13 + step * 0.04);
     ctx.beginPath();
     ctx.ellipse(boot.x, boot.y, 0.1 * K, 0.055 * K, facing, 0, Math.PI * 2);
     ctx.fill();
@@ -188,20 +201,70 @@ function drawStandingCurler(ctx, team, x, y, facing, pad) {
   ctx.globalAlpha = 1;
   ctx.restore();
   drawHead(ctx, team, x + cos * 0.015 * K, y + sin * 0.015 * K, facing);
+  ctx.restore();
 }
 
-/** The skip standing behind the broom, holding it on the spot the shot is aimed at. */
-export function drawSkip(ctx, camera, team, broom, stone) {
+/**
+ * The skip standing behind the broom, holding it on the spot the shot is aimed at. `calling`
+ * makes them work the broom side to side while they shout for the sweepers (or cheer a good shot).
+ */
+export function drawSkip(ctx, camera, team, broom, stone, time = 0, calling = false) {
   let wx = broom.x + 0.5;
   let wy = broom.y;
-  // Step aside as a running stone comes near.
-  if (stone && stone.moving && stone.x > broom.x - 3.5) wy += (broom.y >= 0 ? 1 : -1) * Math.min(1.2, (stone.x - (broom.x - 3.5)) * 0.5);
+  // Step back and aside as a running stone comes near, staying on the house end of the shot.
+  if (stone && stone.moving && stone.x > broom.x - 3.5) {
+    const give = Math.min(1, (stone.x - (broom.x - 3.5)) * 0.4);
+    wx += give * 0.9;
+    wy += (broom.y >= 0 ? 1 : -1) * give * 0.55;
+  }
   wx = Math.min(wx, SHEET.length - 0.35);
   const x = worldToScreenX(camera, wx);
   const y = worldToScreenY(wy);
   const pad = { x: worldToScreenX(camera, broom.x), y: worldToScreenY(broom.y) };
   if (wy !== broom.y) pad.y = y + (pad.y - y) * 0.3;
-  drawStandingCurler(ctx, team, x, y, Math.PI, pad);
+  if (calling) pad.y += Math.sin(time * 2 * Math.PI * 2.6) * 0.2 * K;
+  drawStandingCurler(ctx, team, x, y, Math.PI, pad, { hop: calling ? Math.abs(Math.sin(time * 2 * Math.PI * 1.3)) * 0.35 : 0 });
+}
+
+/** Four-pointed glints of lantern light around a celebrating curler. */
+function drawCheerGlints(ctx, x, y, time, seed) {
+  ctx.fillStyle = '#ffe9a8';
+  for (let i = 0; i < 4; i += 1) {
+    const a = time * 1.6 + seed + (i * Math.PI) / 2;
+    const d = (0.42 + 0.08 * Math.sin(time * 3 + i)) * K;
+    const gx = x + Math.cos(a) * d;
+    const gy = y + Math.sin(a) * d * 0.8;
+    const s = (0.035 + 0.025 * Math.abs(Math.sin(time * 4 + i + seed))) * K;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - s * 2);
+    ctx.lineTo(gx + s * 0.45, gy - s * 0.45);
+    ctx.lineTo(gx + s * 2, gy);
+    ctx.lineTo(gx + s * 0.45, gy + s * 0.45);
+    ctx.lineTo(gx, gy + s * 2);
+    ctx.lineTo(gx - s * 0.45, gy + s * 0.45);
+    ctx.lineTo(gx - s * 2, gy);
+    ctx.lineTo(gx - s * 0.45, gy - s * 0.45);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Curlers celebrating at world `spots` ({ x, y, facing }): jumping in turn, brooms swinging in a
+ * wide arc over the ice, lantern glints around them.
+ */
+export function drawCelebration(ctx, camera, team, spots, time) {
+  spots.forEach((spot, i) => {
+    const x = worldToScreenX(camera, spot.x);
+    const y = worldToScreenY(spot.y);
+    const swing = spot.facing + Math.sin(time * 5.2 + i * 1.9) * 1.1;
+    const pad = { x: x + Math.cos(swing) * 0.62 * K, y: y + Math.sin(swing) * 0.62 * K };
+    const hop = Math.abs(Math.sin(time * 4.4 + i * 1.3));
+    drawStandingCurler(ctx, team, x, y, spot.facing, pad, { hop });
+    drawCheerGlints(ctx, x, y, time, i * 2.1);
+  });
 }
 
 /** The thrower sliding out of the hack in a lunge, hand on the stone until the release. */
@@ -260,11 +323,18 @@ export function sweeperPositions(stone, sweepLevel, time) {
   });
 }
 
-/** The two sweepers at `positions` (from sweeperPositions). */
-export function drawSweepers(ctx, camera, team, positions) {
-  for (const { body, pad, facing } of positions) {
-    const x = worldToScreenX(camera, body.x);
-    const y = worldToScreenY(body.y);
-    drawStandingCurler(ctx, team, x, y, facing, { x: worldToScreenX(camera, pad.x), y: worldToScreenY(pad.y) });
-  }
+/**
+ * The two sweepers at `positions` (from sweeperPositions). While they sweep they put their weight
+ * into each stroke: the body sways toward the brush and the shoulders twist with it, in time with
+ * the scrub; while the stone runs they shuffle along beside it.
+ */
+export function drawSweepers(ctx, camera, team, positions, time = 0, sweepLevel = 0, walking = true) {
+  positions.forEach(({ body, pad, facing }, i) => {
+    const stroke = Math.sin(time * 2 * Math.PI * 4.2 + (i === 1 ? Math.PI : 0));
+    const sway = stroke * sweepLevel;
+    const x = worldToScreenX(camera, body.x) + Math.cos(facing) * sway * 0.05 * K;
+    const y = worldToScreenY(body.y) + Math.sin(facing) * sway * 0.05 * K;
+    const step = walking ? Math.sin(time * 2 * Math.PI * 1.7 + i * 1.4) : 0;
+    drawStandingCurler(ctx, team, x, y, facing + sway * 0.16, { x: worldToScreenX(camera, pad.x), y: worldToScreenY(pad.y) }, { step });
+  });
 }

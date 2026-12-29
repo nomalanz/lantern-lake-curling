@@ -64,6 +64,8 @@ export function createSession(seed) {
     previewKey: '',
     plan: null,
     planJob: null,
+    /** Milliseconds of planning per frame; the screenshot scenes lift it so stills never depend on CPU speed. */
+    planBudgetMs: PLAN_BUDGET_MS,
     planReadyAt: 0,
     aiFrom: null,
     hint: null,
@@ -189,7 +191,7 @@ function updateAim(state, intents) {
   if (state.humans[team]) {
     if (intents.hintPressed) requestHint(state);
     if (state.hintJob) {
-      const plan = state.hintJob.advance(PLAN_BUDGET_MS);
+      const plan = state.hintJob.advance(state.planBudgetMs);
       if (plan) {
         state.hintJob = null;
         state.hint = plan;
@@ -206,7 +208,7 @@ function updateAim(state, intents) {
     state.planJob = beginShotPlan(state.match.stones, stone.id, buildThrowContext(state.match, team), AI_LEVELS[state.levelKey], state.random);
   }
   if (state.planJob) {
-    const plan = state.planJob.advance(PLAN_BUDGET_MS);
+    const plan = state.planJob.advance(state.planBudgetMs);
     if (plan) {
       state.plan = plan;
       state.planJob = null;

@@ -1,7 +1,8 @@
 // What the player's keys and mouse mean at each moment. Calling a shot: the mouse places the
 // skip's broom, the wheel or W/S sets the weight, right-click, Tab or Q/E picks the turn, 1-5 pick
 // a named weight, T asks the skip for a call, and a click or Space throws. While a stone runs,
-// holding Space or the left button sweeps it. P pauses, H opens the guide, M mutes, F fast-forwards.
+// holding Space or the left button sweeps it. P pauses, H opens the guide, M mutes, F fast-forwards,
+// Z switches the house camera between close-up and wide.
 import { SHEET } from '../core/sheet-geometry.js';
 import { WEIGHT_MAX, weightForStopX } from '../core/weight-scale.js';
 import { PHASE, currentAim, isHumanTurn, returnToTitle, startMatch } from '../game/match-session.js';
@@ -171,6 +172,11 @@ export function readPlayerControls(devices, state, camera, dt) {
   }
 
   state.fastForward = devices.isHeld('KeyF');
+  if (pressed.includes('KeyZ')) {
+    camera.closeUp = !camera.closeUp;
+    state.notice = { title: '', sub: camera.closeUp ? 'House camera: close-up' : 'House camera: wide', tone: 'info', time: state.clock, duration: 1.4 };
+    intents.uiSound = 'menu';
+  }
   if (state.phase === PHASE.AIM && isHumanTurn(state)) {
     handleAim(state, devices, pressed, clicks, camera, dt, intents);
     return intents;

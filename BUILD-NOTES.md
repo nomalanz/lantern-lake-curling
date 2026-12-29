@@ -24,6 +24,7 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 | Calling a shot | **left-click** on the sheet, `Space`, `Enter` | throw (a click also sets the broom where you clicked) |
 | Your stone running | hold **`Space`** or the **left mouse button** | sweep. The brooms come down after a fresh press, so the throw press never sweeps by accident |
 | Stone running | hold `F` | fast-forward |
+| In a match | `Z` | house camera: close-up (default) or wide |
 | Any time | `P` / `Esc` | pause (resume, restart with `R`, main menu with `Q`) |
 | Any time | `H` / `?` | how-to-play guide |
 | Any time | `M` | mute |
@@ -33,7 +34,8 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 
 - **Sheet**: WCF dimensions in metres (hack, tee lines, hog lines, back lines, a house of
   12/8/4 ft plus the button). Stones are 0.1455 m in radius. The camera follows the stone from
-  the hack to the house, and a minimap of the whole sheet sits in the top bar.
+  the hack to the house, then moves in close on the house while keeping every stone in play (and
+  the skip's broom) in frame. A minimap of the whole sheet sits in the top bar.
 - **Physics** (`core/stone-physics.js`): constant friction (a draw to the button takes about 2.20 m/s
   and slides about 29 s of game time, run 3x faster on screen). Curl grows as the stone slows (about
   1.1 m on a draw, about 0.26 m on a 3.3 m/s hit). Sweeping lowers friction by 16% and halves the
@@ -143,14 +145,66 @@ address that:
   linescore, the new score lands about 0.9 s in, springs to size and sits in a glowing cell of the
   scorer's colour, along with the total.
 
+## Third polish round: a look you can tell apart at thumbnail size (2026-12-29)
+
+The aim: in a side-by-side screenshot comparison against entries that start from the same
+template, Lantern Lake should be recognisable at a glance. Rules, physics and AI choices are
+unchanged (the AI-vs-AI and tuning reports match their earlier figures exactly).
+
+- **House close-up camera** (`game/rink-camera.js`): at the house the camera zooms in, up to
+  1.42 times. That makes stones 19 px in radius instead of 14 px, and the house nearly fills the
+  height of the play area. It is the most zoom at which every stone in play, and the skip and
+  broom while a shot is called, stay in frame. When a stone or the broom heads for the side boards
+  it eases back out, all the way to the wide view if needed, so the whole sheet stays reachable.
+  Deliveries still run at the wide view, and the camera moves in as the stone nears the house.
+  Close up, the house sits right of centre, so the guards and the swept lane coming in show on
+  the left with little empty ice behind the back line. `Z` switches between close-up and wide.
+  - How it is built: the world layers draw in the sheet view and get the zoom as one canvas
+    transform (`applyZoom`). Labels that must stay crisp and screen-sized (aim chips, WHOA/HURRY,
+    the skip's shouts, the end result card) are placed with `worldToScreen`. The mouse uses the
+    inverse (`screenToWorld`), and the minimap frame narrows to the zoomed view.
+  - The end review is split into the measure on the ice (zoomed) and the result card (not zoomed).
+- **Livelier curlers** (`render/curler-figures.js`):
+  - Sweepers sway into each brush stroke and twist their shoulders in time with the scrub, and
+    their boots shuffle as they walk.
+  - The skip works the broom side to side and bounces on their toes while calling HURRY HARD!.
+  - When a stone stops and leaves its club lying shot, its sweepers jump and swing their brooms
+    beside it, and the skip cheers. Otherwise they stand by the stone.
+  - In the end measure, the scoring club gathers behind the house, jumping in turn with brooms
+    swinging and lantern glints around them. They pick the spots clearest of stones.
+- **Atmosphere** (`render/night-lighting.js`, `render/rink-surroundings.js`):
+  - A cool night wash settles on the ice, deeper toward the boards.
+  - The lantern pools are warmer and stronger, with a second flicker. Each lantern also lays an
+    amber reflection column, with a bright thread, across the polished sheet toward the centre.
+  - The lantern posts moved so no reflection lies along the tee, back or hog line.
+  - A few big, soft snowflakes drift slowly close to the eye, over the fine snowfall.
+  - The top bar is a strip of starry night sky with the aurora rippling across it.
+- **HUD hierarchy** (`render/scoreboard.js`, `render/control-panel.js`):
+  - The lie ("RAVENS LIE 2") is a filled pill in the leading club's colours next to END. The stone
+    count is quieter plain text, since the racks show the same thing.
+  - The AI level moved into the call plate, so one floating pill is gone. Notice banners (coin
+    toss, new end, hog line) now sit below the plate instead of touching it.
+  - The bottom panel no longer repeats the lie. It now says "Stone 3 of 8 · T asks your skip for a
+    call", and the key-hint row swaps the duplicate `T` for `Z close-up`.
+- **Shot-call plate** (`render/shot-guides.js`): bigger and bolder, 54 px tall. It has the shot in
+  27 px type in the thrower's colour with a soft glow, a team-coloured gradient and rim, the call
+  beside it, and the AI level under the call. It springs in as the stone is released.
+- **Deterministic stills** (`screenshot-scenes.js`, `game/match-session.js`): the AI spreads its
+  planning over frames by wall-clock time (7 ms a frame). So on a busy machine an AI throw could
+  start a few frames later, and the clock driving the animations in a still would drift. The
+  session now keeps that budget in `state.planBudgetMs`. Play still uses 7 ms, and the screenshot
+  scenes lift it so each AI shot is planned in one tick. The shots chosen are identical. Two
+  captures in a row now give byte-identical files.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
   `shot-solver` (release for a target), `weight-scale`, `match-rules`, `seeded-random`.
 - `ai/`: `shot-planner` (candidates and choice), `position-evaluator`, `sweep-controller`.
 - `game/`: `match-session` (phases: title, toss, aim, deliver, run, settle, end review, match
-  over), `frame-stepper` (events become sounds and effects), `rink-camera`, `aim-preview`,
-  `shot-call` (names the shot being played), `team-identity`.
+  over), `frame-stepper` (events become sounds and effects), `rink-camera` (follow, house
+  close-up, zoom and screen mapping), `aim-preview`, `shot-call` (names the shot being played),
+  `team-identity`.
 - `input/`: `input-devices` (raw keys, mouse, wheel), `player-controls` (what they mean at each
   moment), `menu-layout`.
 - `render/`: `scene-renderer` (layer order), `ice-sheet`, `night-lighting` (lantern pools, glints,
@@ -163,7 +217,7 @@ address that:
   a Loons autopilot that uses the same planner and sweep controller) until that moment, then sets
   `window.__shotReady`.
 
-The game is 37 source files (index.html and 36 modules), 6,217 lines in all. `tools/` (not
+The game is 37 source files (index.html and 36 modules), 6,535 lines in all. `tools/` (not
 part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -176,8 +230,8 @@ part of the game) holds the development scripts listed below.
   the full rules all completed. Over 13 ends the hammer team scored 10, with 2 steals and 1 blank.
   Calls across 208 throws: 65 draws, 51 hit-and-rolls, 37 takeouts, 17 come-arounds, 16 guards,
   8 freezes, 7 raises, 5 peels, 2 throw-throughs. Planning averages 99 ms of CPU a shot, spread
-  over frames in the game. Both this and the tuning report were rerun after the second polish
-  round and gave the same scores, call counts and tuning figures, so play is unchanged.
+  over frames in the game. Both this and the tuning report were rerun after the second and third
+  polish rounds and gave the same scores, call counts and tuning figures, so play is unchanged.
 - **Live play-test through real input** (`node tools/play-test.mjs`): headless Chromium plays a full
   match using only DevTools key, mouse and wheel events on the canvas. It picks 2 ends with the `2`
   key and starts with `Enter`. Then, for each Loons throw in turn: a mouse-click draw, the skip's
@@ -196,48 +250,62 @@ part of the game) holds the development scripts listed below.
   Run 4, after the second polish round (seed 5, 1280x720): **passed** in 376 s with 42 checks ok,
   16 Loons stones, 2 ends (Loons 1, then Ravens 2) and no page problems. Its probe frames show the
   call plate on hand-aimed throws ("LOONS WEIGHT · DRAW · Draw weight to the button").
-- **Screenshots** (`node tools/capture-screenshots.mjs`, retaken after the second polish round):
+  Run 5, after the third polish round (seed 5, 1280x720): **passed** in 606 s with 40 checks ok,
+  16 Loons stones, 2 ends (a blank, then Ravens 2) and no page problems. It ran while the AI-vs-AI
+  report was also using the CPU, which is why it was slower. The script now finds click targets
+  with `worldToScreen`, which includes the camera's zoom. Its frames show the wide follow view
+  mid-sheet and the close-up at the house while aiming.
+- **Screenshots** (`node tools/capture-screenshots.mjs`, retaken after the third polish round):
   four real renders of the game's own code at 1280x720, each under 256 KiB, with no console errors
-  and no failed requests:
-  - `1-cover.jpg` (187,126 bytes): end 2, stone 10/16, a Loons come-around swept along the blue
-    lane, with seven stones from both clubs in play (five in the house), HURRY HARD! called and WHOA/HURRY
-    marks at the button. The call plate reads COME-AROUND. On screen: the linescore (Ravens 3–0),
-    END 2 OF 4, RAVENS LIE 2 and the Loons hammer badge.
-  - `2-aim.jpg` (185,813 bytes): calling a DRAW into the four-foot, with the fading curl path, the
-    broom target, the unswept rest chip, counting marks on the stones lying shot, and the weight
-    gauge.
-  - `3-sweep.jpg` (185,074 bytes): a HIT AND ROLL at the moment of impact in the four-foot, with
-    the strike flash, the brooms down and the blue swept lane.
-  - `4-end.jpg` (158,368 bytes): the measure, LOONS SCORE 3 POINTS, with tapes to three numbered
-    stones and the new 3 glowing on the linescore.
+  and no failed requests. All are in the house close-up:
+  - `1-cover.jpg` (181,421 bytes): end 2, stone 10/16, a Loons come-around swept along the blue
+    lane toward the four-foot. Seven stones from both clubs are in play (five in the house). The
+    skip is working the broom, two sweepers lean into it, HURRY HARD! is called, and WHOA/HURRY
+    marks sit at the button. The COME-AROUND call plate shows the AI level. On screen: the
+    linescore (Ravens 3–0), END 2 OF 4, RAVENS LIE 2, the Loons hammer badge and the aurora sky
+    bar.
+  - `2-aim.jpg` (178,636 bytes): calling a DRAW into the four-foot, with the fading curl path, the
+    skip and broom target, the unswept rest chip, counting marks on the stones lying shot, lantern
+    reflections and the weight gauge.
+  - `3-sweep.jpg` (178,403 bytes): a HIT AND ROLL at the moment of impact in the four-foot, with
+    the strike flash, the skip, the brooms down and the blue swept lane.
+  - `4-end.jpg` (159,185 bytes): the measure, LOONS SCORE 3 POINTS, with tapes to three numbered
+    stones, the new 3 glowing on the linescore, and the Loons jumping and swinging their brooms
+    behind the house.
 
-  The screenshot files are byte-identical to the review renders made beforehand, so the scenes are
-  deterministic. A simulated 768 px contact sheet was checked by eye: the lane, the call plate,
-  END, score, hammer and lie all stay readable.
-- **Gate** (after the second polish round): `rm -rf out && mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
-  writes `out/dossier.json` (1,123,844 bytes, under the 1.5 MiB cap; schema `makefun/dossier/v1`;
-  37 source files, 250,742 bytes; 4 images). A second run from a fresh `out/` produced
-  byte-identical output: all 42 output files have the same SHA-256 (dossier `f7b75f97…99dd`). The
-  dossier's source text stops at its 160 KiB cap, so 7 files are left out of the text
-  (`menu-screens`, `night-lighting`, `rink-surroundings`, `scoreboard`, `sheet-minimap`,
-  `shot-guides`, `screenshot-scenes`). The new `game/shot-call.js` is in the text. The judge reads
-  the outline, which lists every file. Neither polish round touched `vendor/makefun-game.ts` or
-  `main.ts`. A scan of `game/` finds no URLs, fetches, sockets, font files or symlinks.
-- **Static serving**: `node serve.ts`, then curl on `/`, `/src/main.js`, `/src/game/shot-call.js`,
-  `/src/render/shot-guides.js` and `/src/render/scoreboard.js`, all return 200.
+  Two captures in a row gave byte-identical files (see the deterministic stills note above). A
+  simulated 768 px contact sheet was checked by eye: the bigger stones, the figures, the lane, the
+  call plate, END, score, hammer and lie all read.
+- **Gate** (after the third polish round): `rm -rf out && mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
+  writes `out/dossier.json` (1,098,811 bytes, under the 1.5 MiB cap; schema `makefun/dossier/v1`;
+  37 source files, 266,109 bytes; 4 images). A second run from a fresh `out/` produced
+  byte-identical output: all 42 output files have the same SHA-256 (dossier `b31f1e09…ec0d`). The
+  dossier's source text stops at its 160 KiB cap, so 8 files are left out of the text
+  (`ice-sheet`, `menu-screens`, `night-lighting`, `rink-surroundings`, `scoreboard`,
+  `sheet-minimap`, `shot-guides`, `screenshot-scenes`). The camera, curler figures, scene renderer,
+  match session and shot call are all in the text. The judge reads the outline, which lists every
+  file. No polish round touched `vendor/makefun-game.ts` or `main.ts`. A scan of `game/` finds no
+  URLs, fetches, sockets, font files or symlinks.
+- **Static serving**: `node serve.ts`, then curl on `/`, `/src/main.js`, `/src/game/rink-camera.js`,
+  `/src/render/curler-figures.js` and `/src/render/night-lighting.js`, all return 200.
 - **Polish review renders**: the title, help, pause and match-over screens were captured in
   headless Chromium with a scratch script outside the repo and checked by eye. The match-over
   capture used a staged finished match for preview only. No console errors.
 
-## Known weaknesses (honest list after round two)
+## Known weaknesses (honest list after round three)
 
-- Stones are still about 8 px across on the 768 px contact sheet, because the view fits the
-  sheet's full width. A closer house camera would change the play view, so it was left alone.
-- Behind the back line the cover shows about 3.7 m of empty ice.
-- The curler figures are simple top-down shapes. They read as sweepers but have little character.
+- Stones are now about 11.5 px across on the 768 px contact sheet, up from 8 px. Going closer than
+  1.42x would crop stones near the side boards, so the zoom stops there.
+- Close up, the sheet's outer 0.4 m on each side and the lantern posts are out of frame. The
+  camera eases out when a stone or the broom goes there.
+- Curler figures are still simple top-down shapes. The animation gives them life, but there are
+  no faces or distinct players.
+- The pixel-snapped lines and the pebble texture are slightly softer when zoomed, because the zoom
+  is a canvas transform.
 - The title screen is the most finished-looking screen, but none of the four screenshots show it.
   The WebAudio sound design is invisible to a judge who only sees stills and source.
-- The dossier's 160 KiB text cap leaves 7 render and scene files out of the source text.
+- The dossier's 160 KiB text cap leaves 8 render and scene files out of the source text (one more
+  than before, as the code grew).
 - The AI's level shows on the call plate but is only chosen on the title screen. It does not
   change mid-match.
 
@@ -258,5 +326,6 @@ part of the game) holds the development scripts listed below.
 
 ## Not done (as instructed)
 
-Nothing was submitted, no GitHub repository was created, and no network was used beyond the local
-server and the headless browser's intercepted requests.
+These polish rounds submitted nothing, pushed nothing, created no GitHub repository, and used no
+network beyond the local server and the headless browser's intercepted requests. Git and
+submission are handled separately.

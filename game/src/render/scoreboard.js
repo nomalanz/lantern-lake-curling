@@ -6,6 +6,7 @@
 import { isEndComplete, stonesLeft, throwsPerEnd } from '../core/match-rules.js';
 import { describeLie } from '../game/match-session.js';
 import { TEAMS, RINK } from '../game/team-identity.js';
+import { drawAuroraSky } from './rink-surroundings.js';
 import { drawStoneIcon } from './stone-sprites.js';
 import { FONT, UI, drawHammerIcon, glassPanel, haloText, pill, textWidth } from './ui-kit.js';
 
@@ -218,10 +219,15 @@ function drawHammerBadge(ctx, team, right, y) {
   haloText(ctx, name, x + 40 + labelWidth + 10, y + 6, { size: 16, weight: '800', color: colors.text, haloWidth: 2, spacing: 1 });
 }
 
-/** The whole top bar: linescore on the left, end, stone, lie and hammer, racks and the minimap on the right. */
-export function drawScoreboard(ctx, state) {
+/**
+ * The whole top bar, on a strip of aurora-lit night sky: linescore on the left; the end in big
+ * type with who lies shot beside it, and the hammer on the right; the stone count, racks and the
+ * minimap quieter underneath.
+ */
+export function drawScoreboard(ctx, state, time = 0) {
   const match = state.match;
   glassPanel(ctx, 0, 0, 1280, 112, 'bottom');
+  drawAuroraSky(ctx, 0, 0, 1280, 106, time);
   drawLinescore(ctx, match, BOARD.x, BOARD.y, { pending: state.endResult, popAge: state.endResult ? state.phaseTime - SCORE_LANDS : null });
 
   const extra = match.endNumber > match.endsPlanned;
@@ -239,13 +245,14 @@ export function drawScoreboard(ctx, state) {
     cursor += textWidth(ctx, `OF ${match.endsPlanned}`, 15, 'bold', 1) + 14;
   }
   if (!match.finished) {
-    const thrown = Math.min(match.throwIndex + (isEndComplete(match) ? 0 : 1), throwsPerEnd(match));
-    cursor += pill(ctx, `STONE ${thrown}/${throwsPerEnd(match)}`, cursor, 30, { size: 13, color: UI.text, fill: 'rgba(40,60,110,0.55)', border: 'rgba(150,180,240,0.35)', align: 'left', spacing: 1 }) + 8;
     const lie = describeLie(match.stones);
     if (lie.team >= 0) {
       const text = lie.points === 1 ? `${TEAMS[lie.team].name.toUpperCase()} SHOT` : `${TEAMS[lie.team].name.toUpperCase()} LIE ${lie.points}`;
-      pill(ctx, text, cursor, 30, { size: 13, color: TEAMS[lie.team].text, fill: 'rgba(10,18,40,0.8)', border: `${TEAMS[lie.team].handle}aa`, align: 'left', spacing: 1 });
+      cursor += pill(ctx, text, cursor, 30, { size: 14, weight: '800', color: TEAMS[lie.team].text, fill: `${TEAMS[lie.team].handleDark}e0`, border: TEAMS[lie.team].handle, align: 'left', spacing: 1, height: 26 }) + 12;
     }
+    // The stone count is quiet text: the racks below show the same thing stone by stone.
+    const thrown = Math.min(match.throwIndex + (isEndComplete(match) ? 0 : 1), throwsPerEnd(match));
+    haloText(ctx, `STONE ${thrown}/${throwsPerEnd(match)}`, cursor, 35, { size: 12, weight: 'bold', color: '#9fb0d6', haloWidth: 2, spacing: 1.5 });
     drawHammerBadge(ctx, match.hammer, 1264, 28);
   }
   drawRack(ctx, match, 0, INFO_X, 67);

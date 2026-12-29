@@ -1,5 +1,5 @@
 // The whole sheet in miniature in the top bar: both houses, the hog lines, every stone in play,
-// and a lit frame showing which stretch of ice the main view is looking at.
+// and a lit frame showing which stretch of ice the main view is looking at (narrower close up).
 import { HOUSE, SHEET } from '../core/sheet-geometry.js';
 import { SCREEN, VIEW } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
@@ -59,17 +59,20 @@ export function drawSheetMinimap(ctx, state, camera) {
     ctx.stroke();
   }
   // The main view's window onto the sheet.
-  const half = SCREEN.width / 2 / VIEW.scale;
+  const half = SCREEN.width / 2 / (VIEW.scale * camera.zoom);
   const fx = Math.max(MAP.x - 1, mx(camera.x - half));
   const fw = Math.min(MAP.x + w + 1, mx(camera.x + half)) - fx;
+  // Close up, the view also crops the sheet's sides.
+  const across = Math.min(SHEET.halfWidth * k + 2, ((VIEW.bottom - VIEW.top) / 2 / (VIEW.scale * camera.zoom)) * k);
+  const fy = my(0) - across;
   ctx.fillStyle = 'rgba(246,196,83,0.1)';
-  ctx.fillRect(fx, MAP.y - 2, fw, h + 4);
+  ctx.fillRect(fx, fy, fw, across * 2);
   ctx.shadowColor = 'rgba(246,196,83,0.8)';
   ctx.shadowBlur = 6;
   ctx.strokeStyle = '#f6c453';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(fx, MAP.y - 2, fw, h + 4, 3);
+  ctx.roundRect(fx, fy, fw, across * 2, 3);
   ctx.stroke();
   ctx.restore();
 }

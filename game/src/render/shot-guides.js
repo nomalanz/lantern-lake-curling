@@ -4,7 +4,7 @@
 // between that sweeping can reach), the trail each stone of the end has left with its swept
 // stretches polished to a shine, the counting stones numbered, and the skip's shouted calls.
 import { RELEASE_POINT, SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
-import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { VIEW, worldToScreen, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
 import { FONT, UI, font, haloText, pill, textWidth } from './ui-kit.js';
 
@@ -192,24 +192,23 @@ export function drawAimPreviewLabels(ctx, camera, preview, stones) {
   const at = preview.contact ? preview.contact.stone : preview.rest;
   const text = preview.contact ? 'CONTACT' : preview.stayedInPlay ? 'UNSWEPT REST' : 'OUT OF PLAY';
   const color = preview.contact ? '#fff3a8' : preview.stayedInPlay ? '#ffffff' : '#ff9b9b';
-  const x = worldToScreenX(camera, at.x);
-  const y = worldToScreenY(at.y);
+  const { x, y } = worldToScreen(camera, at.x, at.y);
+  const r = R * camera.zoom;
   const halfW = 48;
   const halfH = 11;
   const spots = [
-    [x, y + R + 17],
-    [x, y - R - 17],
-    [x + R + halfW + 8, y],
-    [x - R - halfW - 8, y],
+    [x, y + r + 17],
+    [x, y - r - 17],
+    [x + r + halfW + 8, y],
+    [x - r - halfW - 8, y],
   ];
   const clear = ([cx, cy]) =>
     stones.every((stone) => {
       if (!stone.inPlay || stone === at) return true;
-      const sx = worldToScreenX(camera, stone.x);
-      const sy = worldToScreenY(stone.y);
+      const { x: sx, y: sy } = worldToScreen(camera, stone.x, stone.y);
       const nx = Math.max(cx - halfW, Math.min(sx, cx + halfW));
       const ny = Math.max(cy - halfH, Math.min(sy, cy + halfH));
-      return Math.hypot(sx - nx, sy - ny) > R + 9;
+      return Math.hypot(sx - nx, sy - ny) > r + 9;
     });
   const [lx, ly] = spots.find(clear) ?? spots[preview.contact ? 1 : 0];
   pill(ctx, text, lx, ly, { size: preview.contact ? 11 : 10, color, fill: CHIP_FILL, spacing: 1 });
@@ -276,12 +275,13 @@ export function drawSweepForecast(ctx, camera, guide, team) {
 /** WHOA and HURRY over the two forecast rests, painted above the stones so they stay readable. */
 export function drawSweepForecastLabels(ctx, camera, guide, team) {
   if (!guide) return;
-  const held = guide.unswept.rest;
-  const swept = guide.swept.rest;
-  const hx = worldToScreenX(camera, held.x);
-  const hy = worldToScreenY(held.y) - R - 14;
-  let px = worldToScreenX(camera, swept.x);
-  const py = worldToScreenY(swept.y) - R - 14;
+  const r = R * camera.zoom;
+  const held = worldToScreen(camera, guide.unswept.rest.x, guide.unswept.rest.y);
+  const swept = worldToScreen(camera, guide.swept.rest.x, guide.swept.rest.y);
+  const hx = held.x;
+  const hy = held.y - r - 14;
+  let px = swept.x;
+  const py = swept.y - r - 14;
   // Keep the two chips from sitting on each other when the futures are close.
   if (Math.abs(px - hx) < 62 && Math.abs(py - hy) < 22) px = hx + (px >= hx ? 62 : -62);
   pill(ctx, 'WHOA', hx, hy, { size: 11, color: '#bfe6ff', fill: CHIP_FILL, border: 'rgba(168,220,255,0.55)', spacing: 1.2 });
@@ -398,46 +398,61 @@ export function drawCountingMarks(ctx, camera, counting, team, time) {
 }
 
 /**
- * The call plate over the top boards: the shot being played in big type (COME-AROUND, TAKEOUT,
- * FREEZE...) with the full call beside it, and the opponent's AI level when playing the computer.
+ * The call plate in the top corner of the ice: the shot being played in big type in the thrower's
+ * colour (COME-AROUND, TAKEOUT, FREEZE...), the full call beside it, and under that the opponent's
+ * AI level when playing the computer. `grow` springs it in when a new call is made.
  */
-export function drawShotCallPlate(ctx, call, team, opponentNote) {
+export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1) {
   if (!call) return;
   const colors = TEAMS[team];
-  const x = 16;
-  const y = 133;
-  const h = 32;
-  const tagWidth = textWidth(ctx, call.tag, 17, '800', 1.5);
+  const x = 14;
+  const top = 121;
+  const h = 54;
   const prefix = call.called ? `${colors.name.toUpperCase()} CALL` : `${colors.name.toUpperCase()} WEIGHT`;
-  const prefixWidth = textWidth(ctx, prefix, 10, 'bold', 1.5);
-  const labelWidth = textWidth(ctx, call.label, 15, 'bold');
-  const w = 14 + Math.max(tagWidth, prefixWidth) + 16 + labelWidth + 16;
+  const tagWidth = textWidth(ctx, call.tag, 27, '800', 1.2);
+  const prefixWidth = textWidth(ctx, prefix, 11, 'bold', 2);
+  const labelWidth = textWidth(ctx, call.label, 16, 'bold');
+  const noteWidth = opponentNote ? textWidth(ctx, opponentNote, 11, 'bold', 1.4) : 0;
+  const left = Math.max(tagWidth, prefixWidth);
+  const w = 20 + left + 26 + Math.max(labelWidth, noteWidth) + 20;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.45)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 2;
-  ctx.fillStyle = 'rgba(8,14,34,0.9)';
+  ctx.translate(x, top + h / 2);
+  ctx.scale(grow, grow);
+  ctx.translate(-x, -(top + h / 2));
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 3;
+  const fill = ctx.createLinearGradient(x, 0, x + w, 0);
+  fill.addColorStop(0, `${colors.handleDark}f2`);
+  fill.addColorStop(0.42, 'rgba(8,14,34,0.94)');
+  fill.addColorStop(1, 'rgba(8,14,34,0.9)');
+  ctx.fillStyle = fill;
   ctx.beginPath();
-  ctx.roundRect(x, y - h / 2, w, h, 9);
+  ctx.roundRect(x, top, w, h, 12);
   ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.fillStyle = colors.handle;
   ctx.beginPath();
-  ctx.roundRect(x, y - h / 2, 5, h, [9, 0, 0, 9]);
+  ctx.roundRect(x, top, 7, h, [12, 0, 0, 12]);
   ctx.fill();
-  ctx.strokeStyle = `${colors.handle}88`;
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = colors.handle;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(x + 0.6, y - h / 2 + 0.6, w - 1.2, h - 1.2, 9);
+  ctx.roundRect(x + 0.75, top + 0.75, w - 1.5, h - 1.5, 12);
   ctx.stroke();
-  haloText(ctx, prefix, x + 14, y - 5, { size: 10, color: UI.dim, haloWidth: 0, spacing: 1.5 });
-  haloText(ctx, call.tag, x + 14, y + 12, { size: 17, weight: '800', color: colors.text, haloWidth: 0, spacing: 1.5 });
-  const lx = x + 14 + Math.max(tagWidth, prefixWidth) + 8;
-  ctx.fillStyle = 'rgba(150,180,240,0.3)';
-  ctx.fillRect(lx, y - 10, 1, 20);
-  haloText(ctx, call.label, lx + 9, y + 6, { size: 15, color: UI.text, haloWidth: 0 });
+  haloText(ctx, prefix, x + 20, top + 17, { size: 11, weight: 'bold', color: colors.handleLight, haloWidth: 0, spacing: 2 });
+  ctx.save();
+  ctx.shadowColor = `${colors.handle}aa`;
+  ctx.shadowBlur = 12;
+  haloText(ctx, call.tag, x + 19, top + 44, { size: 27, weight: '800', color: colors.text, haloWidth: 0, spacing: 1.2 });
   ctx.restore();
-  if (opponentNote) pill(ctx, opponentNote, x + w + 8, y, { size: 11, color: '#c9d3ea', fill: 'rgba(8,14,34,0.82)', border: 'rgba(150,180,240,0.3)', align: 'left', spacing: 1.2, height: 24 });
+  const lx = x + 20 + left + 13;
+  ctx.fillStyle = 'rgba(150,180,240,0.32)';
+  ctx.fillRect(lx, top + 10, 1, h - 20);
+  const labelY = opponentNote ? top + 25 : top + 33;
+  haloText(ctx, call.label, lx + 13, labelY, { size: 16, weight: 'bold', color: UI.text, haloWidth: 0 });
+  if (opponentNote) haloText(ctx, opponentNote, lx + 13, top + 43, { size: 11, weight: 'bold', color: '#9fb0d6', haloWidth: 0, spacing: 1.4 });
+  ctx.restore();
 }
 
 /** The skip's shout over the running stone: HURRY HARD!, SWEEP!, WHOA! */
@@ -446,9 +461,8 @@ export function drawCallout(ctx, camera, callout, stone, clock) {
   const age = clock - callout.time;
   if (age > 1.5) return;
   // Up and behind the stone, over its trail: the sweepers walk beside and ahead of it.
-  const sx = worldToScreenX(camera, stone.x);
-  const sy = worldToScreenY(stone.y);
-  const y = Math.max(VIEW.top + 34, sy - 44 - age * 8);
+  const { x: sx, y: sy } = worldToScreen(camera, stone.x, stone.y);
+  const y = Math.max(VIEW.top + 34, sy - R * camera.zoom - 30 - age * 8);
   const colors = TEAMS[callout.team];
   const pop = age < 0.12 ? 0.86 + (age / 0.12) * 0.14 : 1;
   ctx.save();
