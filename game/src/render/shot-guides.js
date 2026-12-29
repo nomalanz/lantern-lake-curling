@@ -1,0 +1,485 @@
+// The guides painted over the ice: the curling path the called shot would take (and the stone it
+// would strike or the spot it would rest), the skip's line to the broom, the sweep forecast while
+// a stone runs (where it stops if left alone, where it goes if swept all the way, and the band
+// between that sweeping can reach), the trail each stone of the end has left with its swept
+// stretches polished to a shine, the counting stones numbered, and the skip's shouted calls.
+import { RELEASE_POINT, SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
+import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { TEAMS } from '../game/team-identity.js';
+import { FONT, UI, font, haloText, pill, textWidth } from './ui-kit.js';
+
+const R = STONE_RADIUS * VIEW.scale;
+const CHIP_FILL = 'rgba(8,14,34,0.84)';
+
+function tracePath(ctx, camera, points) {
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = worldToScreenX(camera, p.x);
+    const y = worldToScreenY(p.y);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+}
+
+/** A small arrowhead at screen (x, y) pointing along `angle`. */
+function chevron(ctx, x, y, angle, size, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.6, -size);
+  ctx.lineTo(size * 0.5, 0);
+  ctx.lineTo(-size * 0.6, size);
+  ctx.strokeStyle = 'rgba(8,14,34,0.6)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The skip's broom target: a ring with sight ticks and a centre dot, on a dark halo so it reads on white ice. */
+function drawBroomReticle(ctx, x, y, color, time) {
+  const breathe = 1 + 0.06 * Math.sin(time * 3);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [stroke, width] of [
+    ['rgba(8,14,34,0.55)', 5],
+    [color, 2.2],
+  ]) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(x, y, 15 * breathe, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      ctx.moveTo(x + dx * 9, y + dy * 9);
+      ctx.lineTo(x + dx * 23, y + dy * 23);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Clip what follows to the ice, so guides never run out over the boards. */
+function clipToIce(ctx) {
+  const top = worldToScreenY(-SHEET.halfWidth);
+  ctx.beginPath();
+  ctx.rect(0, top, 1280, SHEET.halfWidth * 2 * VIEW.scale);
+  ctx.clip();
+}
+
+/** `#rrggbb` as an rgba() string at `alpha`. */
+function withAlpha(hex, alpha) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+/** A left-to-right fade from `from` alpha at the screen's edge to `to` alpha at `endX`, in one colour. */
+function fadeIn(ctx, hex, from, to, endX) {
+  const g = ctx.createLinearGradient(0, 0, Math.max(80, endX), 0);
+  g.addColorStop(0, withAlpha(hex, from));
+  g.addColorStop(1, withAlpha(hex, to));
+  return g;
+}
+
+/** The called shot's predicted path, its rest ghost or first contact, and the skip's line. */
+export function drawAimPreview(ctx, camera, preview, aim, team, time) {
+  if (!preview) return;
+  const colors = TEAMS[team];
+  const end = preview.contact ? preview.contact.stone : preview.rest ?? aim.broom;
+  const endX = worldToScreenX(camera, end.x);
+  const broomX = worldToScreenX(camera, aim.broom.x);
+  ctx.save();
+  clipToIce(ctx);
+  // Skip's line: straight from the release toward the broom, rising out of the distance.
+  ctx.setLineDash([6, 8]);
+  ctx.strokeStyle = fadeIn(ctx, '#ffffff', 0.08, 0.6, broomX);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(worldToScreenX(camera, RELEASE_POINT.x), worldToScreenY(RELEASE_POINT.y));
+  ctx.lineTo(broomX, worldToScreenY(aim.broom.y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // The path gathers strength toward where the stone will finish.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  tracePath(ctx, camera, preview.points);
+  ctx.strokeStyle = fadeIn(ctx, '#0a1432', 0.05, 0.32, endX);
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.strokeStyle = fadeIn(ctx, colors.handle, 0.15, 0.7, endX);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Beads travelling along the line, in the direction the stone will go.
+  ctx.setLineDash([0.1, 12]);
+  ctx.lineDashOffset = -time * 30;
+  ctx.strokeStyle = fadeIn(ctx, colors.handleLight, 0.25, 1, endX);
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Chevrons along the curling end of the path show which way it bends.
+  const points = preview.points;
+  if (points.length > 8) {
+    for (const share of [0.62, 0.78, 0.92]) {
+      const i = Math.min(points.length - 2, Math.floor(points.length * share));
+      const a = points[i];
+      const b = points[i + 1];
+      const x = worldToScreenX(camera, a.x);
+      const y = worldToScreenY(a.y);
+      const angle = Math.atan2(worldToScreenY(b.y) - y, worldToScreenX(camera, b.x) - x);
+      if (x > 0 && x < 1280) chevron(ctx, x, y, angle, 5, colors.handle);
+    }
+  }
+
+  if (preview.contact) {
+    const x = worldToScreenX(camera, preview.contact.stone.x);
+    const y = worldToScreenY(preview.contact.stone.y);
+    const pulse = 1 + 0.12 * Math.sin(time * 8);
+    ctx.strokeStyle = 'rgba(8,14,34,0.5)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, (R + 6) * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff3a8';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  } else if (preview.rest) {
+    const x = worldToScreenX(camera, preview.rest.x);
+    const y = worldToScreenY(preview.rest.y);
+    const inPlay = preview.stayedInPlay;
+    ctx.fillStyle = inPlay ? `${colors.handle}66` : 'rgba(255,90,90,0.3)';
+    ctx.strokeStyle = inPlay ? colors.handleLight : '#ff6b6b';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([4, 4]);
+    ctx.lineDashOffset = -time * 8;
+    ctx.beginPath();
+    ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(8,14,34,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, R + 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawBroomReticle(ctx, worldToScreenX(camera, aim.broom.x), worldToScreenY(aim.broom.y), colors.handle, time);
+}
+
+/**
+ * The preview's chip (CONTACT, UNSWEPT REST or OUT OF PLAY), painted above the stones: below the
+ * mark, or above, right or left of it, whichever spot is clear of every stone in play.
+ */
+export function drawAimPreviewLabels(ctx, camera, preview, stones) {
+  if (!preview || (!preview.contact && !preview.rest)) return;
+  const at = preview.contact ? preview.contact.stone : preview.rest;
+  const text = preview.contact ? 'CONTACT' : preview.stayedInPlay ? 'UNSWEPT REST' : 'OUT OF PLAY';
+  const color = preview.contact ? '#fff3a8' : preview.stayedInPlay ? '#ffffff' : '#ff9b9b';
+  const x = worldToScreenX(camera, at.x);
+  const y = worldToScreenY(at.y);
+  const halfW = 48;
+  const halfH = 11;
+  const spots = [
+    [x, y + R + 17],
+    [x, y - R - 17],
+    [x + R + halfW + 8, y],
+    [x - R - halfW - 8, y],
+  ];
+  const clear = ([cx, cy]) =>
+    stones.every((stone) => {
+      if (!stone.inPlay || stone === at) return true;
+      const sx = worldToScreenX(camera, stone.x);
+      const sy = worldToScreenY(stone.y);
+      const nx = Math.max(cx - halfW, Math.min(sx, cx + halfW));
+      const ny = Math.max(cy - halfH, Math.min(sy, cy + halfH));
+      return Math.hypot(sx - nx, sy - ny) > R + 9;
+    });
+  const [lx, ly] = spots.find(clear) ?? spots[preview.contact ? 1 : 0];
+  pill(ctx, text, lx, ly, { size: preview.contact ? 11 : 10, color, fill: CHIP_FILL, spacing: 1 });
+}
+
+/** While a stone runs: the unswept and fully-swept futures and the band between them. */
+export function drawSweepForecast(ctx, camera, guide, team) {
+  if (!guide) return;
+  const held = guide.unswept.points;
+  const swept = guide.swept.points;
+  ctx.save();
+  clipToIce(ctx);
+  // Band of reachable lines: out along one future, back along the other.
+  ctx.beginPath();
+  held.forEach((p, i) => {
+    const x = worldToScreenX(camera, p.x);
+    const y = worldToScreenY(p.y);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  for (let i = swept.length - 1; i >= 0; i -= 1) ctx.lineTo(worldToScreenX(camera, swept[i].x), worldToScreenY(swept[i].y));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,200,80,0.3)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200,140,30,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(10,20,50,0.18)';
+  tracePath(ctx, camera, held);
+  ctx.stroke();
+  tracePath(ctx, camera, swept);
+  ctx.stroke();
+  ctx.setLineDash([3, 7]);
+  ctx.lineWidth = 3;
+  tracePath(ctx, camera, held);
+  ctx.strokeStyle = '#a8dcff';
+  ctx.stroke();
+  tracePath(ctx, camera, swept);
+  ctx.strokeStyle = TEAMS[team].handle;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const [rest, color] of [
+    [guide.unswept.rest, '#a8dcff'],
+    [guide.swept.rest, TEAMS[team].handle],
+  ]) {
+    const x = worldToScreenX(camera, rest.x);
+    const y = worldToScreenY(rest.y);
+    ctx.fillStyle = 'rgba(8,14,34,0.18)';
+    ctx.beginPath();
+    ctx.arc(x, y, R * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8,14,34,0.5)';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** WHOA and HURRY over the two forecast rests, painted above the stones so they stay readable. */
+export function drawSweepForecastLabels(ctx, camera, guide, team) {
+  if (!guide) return;
+  const held = guide.unswept.rest;
+  const swept = guide.swept.rest;
+  const hx = worldToScreenX(camera, held.x);
+  const hy = worldToScreenY(held.y) - R - 14;
+  let px = worldToScreenX(camera, swept.x);
+  const py = worldToScreenY(swept.y) - R - 14;
+  // Keep the two chips from sitting on each other when the futures are close.
+  if (Math.abs(px - hx) < 62 && Math.abs(py - hy) < 22) px = hx + (px >= hx ? 62 : -62);
+  pill(ctx, 'WHOA', hx, hy, { size: 11, color: '#bfe6ff', fill: CHIP_FILL, border: 'rgba(168,220,255,0.55)', spacing: 1.2 });
+  pill(ctx, 'HURRY', px, py, { size: 11, color: TEAMS[team].text, fill: CHIP_FILL, border: `${TEAMS[team].handle}99`, spacing: 1.2 });
+}
+
+/** Contiguous swept runs of the current trail as one path, so overlapping joints do not bead. */
+function traceSweptRuns(ctx, camera, trail) {
+  ctx.beginPath();
+  let open = false;
+  for (let i = 1; i < trail.length; i += 1) {
+    if (!trail[i].swept) {
+      open = false;
+      continue;
+    }
+    if (!open) ctx.moveTo(worldToScreenX(camera, trail[i - 1].x), worldToScreenY(trail[i - 1].y));
+    ctx.lineTo(worldToScreenX(camera, trail[i].x), worldToScreenY(trail[i].y));
+    open = true;
+  }
+}
+
+/** Trails of this end's stones: faint for earlier throws, bright with polished swept stretches for the current one. */
+export function drawStoneTrails(ctx, camera, endTrails, current, currentTeam) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Only the last few throws: older paths fade from the ice.
+  endTrails.slice(-5).forEach((trail, i, recent) => {
+    if (trail.points.length < 2) return;
+    tracePath(ctx, camera, trail.points);
+    ctx.strokeStyle = TEAMS[trail.team].handle;
+    ctx.globalAlpha = 0.08 + (0.16 * (i + 1)) / recent.length;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+  if (current.length > 1) {
+    // Swept stretches: polished ice is clearer than the pebble around it, so the lane where the
+    // brushes went reads as a glossy blue streak with a bright core.
+    ctx.globalAlpha = 1;
+    traceSweptRuns(ctx, camera, current);
+    ctx.strokeStyle = 'rgba(80,170,235,0.16)';
+    ctx.lineWidth = 0.52 * VIEW.scale;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(55,140,215,0.28)';
+    ctx.lineWidth = 0.34 * VIEW.scale;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,240,255,0.55)';
+    ctx.lineWidth = 0.13 * VIEW.scale;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Glints on the polish.
+    ctx.fillStyle = '#ffffff';
+    for (let i = 2; i < current.length; i += 3) {
+      if (!current[i].swept) continue;
+      const h = Math.sin(i * 12.9898) * 43758.5453;
+      const off = (h - Math.floor(h) - 0.5) * 0.24 * VIEW.scale;
+      const x = worldToScreenX(camera, current[i].x);
+      const y = worldToScreenY(current[i].y) + off;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(x - 0.75, y - 2.5, 1.5, 5);
+      ctx.fillRect(x - 2.5, y - 0.75, 5, 1.5);
+    }
+    // The stone's own line, fading toward the hack.
+    const chunk = 24;
+    for (let start = 0; start < current.length - 1; start += chunk) {
+      const piece = current.slice(start, Math.min(current.length, start + chunk + 1));
+      const share = Math.min(1, (start + chunk) / current.length);
+      tracePath(ctx, camera, piece);
+      ctx.globalAlpha = 0.25 + 0.3 * share;
+      ctx.strokeStyle = 'rgba(10,20,50,1)';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.globalAlpha = 0.35 + 0.6 * share;
+      ctx.strokeStyle = TEAMS[currentTeam].handle;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Ring and number the stones that would score if the end stopped now. */
+export function drawCountingMarks(ctx, camera, counting, team, time) {
+  if (team < 0) return;
+  counting.forEach((stone, i) => {
+    const x = worldToScreenX(camera, stone.x);
+    const y = worldToScreenY(stone.y);
+    ctx.globalAlpha = 0.8 + 0.2 * Math.sin(time * 4 + i);
+    ctx.strokeStyle = 'rgba(8,14,34,0.45)';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(x, y, R + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = TEAMS[team].text;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const bx = x + R + 4;
+    const by = y - R - 4;
+    ctx.fillStyle = TEAMS[team].handleDark;
+    ctx.beginPath();
+    ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = TEAMS[team].handleLight;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = font(11);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(i + 1), bx, by + 4);
+  });
+}
+
+/**
+ * The call plate over the top boards: the shot being played in big type (COME-AROUND, TAKEOUT,
+ * FREEZE...) with the full call beside it, and the opponent's AI level when playing the computer.
+ */
+export function drawShotCallPlate(ctx, call, team, opponentNote) {
+  if (!call) return;
+  const colors = TEAMS[team];
+  const x = 16;
+  const y = 133;
+  const h = 32;
+  const tagWidth = textWidth(ctx, call.tag, 17, '800', 1.5);
+  const prefix = call.called ? `${colors.name.toUpperCase()} CALL` : `${colors.name.toUpperCase()} WEIGHT`;
+  const prefixWidth = textWidth(ctx, prefix, 10, 'bold', 1.5);
+  const labelWidth = textWidth(ctx, call.label, 15, 'bold');
+  const w = 14 + Math.max(tagWidth, prefixWidth) + 16 + labelWidth + 16;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = 'rgba(8,14,34,0.9)';
+  ctx.beginPath();
+  ctx.roundRect(x, y - h / 2, w, h, 9);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = colors.handle;
+  ctx.beginPath();
+  ctx.roundRect(x, y - h / 2, 5, h, [9, 0, 0, 9]);
+  ctx.fill();
+  ctx.strokeStyle = `${colors.handle}88`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x + 0.6, y - h / 2 + 0.6, w - 1.2, h - 1.2, 9);
+  ctx.stroke();
+  haloText(ctx, prefix, x + 14, y - 5, { size: 10, color: UI.dim, haloWidth: 0, spacing: 1.5 });
+  haloText(ctx, call.tag, x + 14, y + 12, { size: 17, weight: '800', color: colors.text, haloWidth: 0, spacing: 1.5 });
+  const lx = x + 14 + Math.max(tagWidth, prefixWidth) + 8;
+  ctx.fillStyle = 'rgba(150,180,240,0.3)';
+  ctx.fillRect(lx, y - 10, 1, 20);
+  haloText(ctx, call.label, lx + 9, y + 6, { size: 15, color: UI.text, haloWidth: 0 });
+  ctx.restore();
+  if (opponentNote) pill(ctx, opponentNote, x + w + 8, y, { size: 11, color: '#c9d3ea', fill: 'rgba(8,14,34,0.82)', border: 'rgba(150,180,240,0.3)', align: 'left', spacing: 1.2, height: 24 });
+}
+
+/** The skip's shout over the running stone: HURRY HARD!, SWEEP!, WHOA! */
+export function drawCallout(ctx, camera, callout, stone, clock) {
+  if (!callout || !stone) return;
+  const age = clock - callout.time;
+  if (age > 1.5) return;
+  // Up and behind the stone, over its trail: the sweepers walk beside and ahead of it.
+  const sx = worldToScreenX(camera, stone.x);
+  const sy = worldToScreenY(stone.y);
+  const y = Math.max(VIEW.top + 34, sy - 44 - age * 8);
+  const colors = TEAMS[callout.team];
+  const pop = age < 0.12 ? 0.86 + (age / 0.12) * 0.14 : 1;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1.5 - age) * 2);
+  ctx.font = font(22, 'italic 800', FONT.sans);
+  const width = ctx.measureText(callout.text).width + 28;
+  const right = sx - 12;
+  const x = right - width / 2;
+  ctx.translate(x, y - 7);
+  ctx.scale(pop, pop);
+  ctx.translate(-x, -(y - 7));
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = 'rgba(10,16,38,0.92)';
+  ctx.beginPath();
+  ctx.roundRect(right - width, y - 25, width, 36, 12);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.beginPath();
+  ctx.moveTo(right - 28, y + 10);
+  ctx.lineTo(right - 4, y + 24);
+  ctx.lineTo(right - 12, y + 10);
+  ctx.fill();
+  ctx.strokeStyle = colors.handle;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(right - width + 0.75, y - 24.25, width - 1.5, 34.5, 11);
+  ctx.stroke();
+  ctx.fillStyle = colors.text;
+  ctx.textAlign = 'center';
+  ctx.fillText(callout.text, x, y);
+  ctx.restore();
+}

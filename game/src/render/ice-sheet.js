@@ -1,0 +1,390 @@
+// The sheet itself: pebbled, scraped ice, the painted houses (a midnight-indigo twelve-foot and an
+// aurora-teal four-foot, each band shaded under its skin of ice with engraved edges), the centre,
+// tee, back and hog lines snapped crisp to the pixel, the hacks, the side boards with the shadow
+// they throw on the ice, and the Lantern Lake crest frozen into centre ice. Drawn in world metres
+// through the camera.
+import { HOUSE, SHEET } from '../core/sheet-geometry.js';
+import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { RINK } from '../game/team-identity.js';
+import { FONT } from './ui-kit.js';
+
+export const ICE_COLORS = Object.freeze({
+  ice: '#e1eaf5',
+  iceEdge: '#b4c6de',
+  iceMid: '#edf3fa',
+  twelve: '#2a3aa4',
+  twelveDeep: '#1b2777',
+  twelveLight: '#3243b2',
+  eight: '#f0f5fb',
+  four: '#12a88d',
+  fourDeep: '#0a7967',
+  fourLight: '#1ab697',
+  button: '#f7fafd',
+  line: '#172142',
+  hog: '#cc3348',
+  hogDark: '#8c1a2c',
+  board: '#141d38',
+});
+
+const TILE = 256;
+
+/** Repeating pebble: lit frozen droplets (bright crown, soft shadow) over faint scraper streaks, wrapped at the tile edges. */
+function makePebbleTile() {
+  const tile = document.createElement('canvas');
+  tile.width = TILE;
+  tile.height = TILE;
+  const g = tile.getContext('2d');
+  let seed = 7;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const wrapped = (x, y, margin, draw) => {
+    for (const dx of [-TILE, 0, TILE]) {
+      for (const dy of [-TILE, 0, TILE]) {
+        if (x + dx < -margin || x + dx > TILE + margin || y + dy < -margin || y + dy > TILE + margin) continue;
+        draw(x + dx, y + dy);
+      }
+    }
+  };
+  // Scraper streaks run along the sheet.
+  for (let i = 0; i < 46; i += 1) {
+    const x = rand() * TILE;
+    const y = rand() * TILE;
+    const length = 30 + rand() * 120;
+    const light = rand() < 0.5;
+    g.strokeStyle = light ? `rgba(255,255,255,${0.10 + rand() * 0.12})` : `rgba(90,120,165,${0.035 + rand() * 0.035})`;
+    g.lineWidth = 0.6 + rand() * 0.8;
+    const drift = (rand() - 0.5) * 1.5;
+    wrapped(x, y, length, (px, py) => {
+      g.beginPath();
+      g.moveTo(px, py);
+      g.lineTo(px + length, py + drift);
+      g.stroke();
+    });
+  }
+  // Pebble: each droplet has a shadowed lower-right flank and a bright crown up-left, toward the lanterns.
+  for (let i = 0; i < 760; i += 1) {
+    const x = rand() * TILE;
+    const y = rand() * TILE;
+    const r = 0.5 + rand() * rand() * 2.1;
+    const a = 0.12 + rand() * 0.2;
+    wrapped(x, y, 4, (px, py) => {
+      g.fillStyle = `rgba(60,90,140,${a * 0.38})`;
+      g.beginPath();
+      g.arc(px + r * 0.45, py + r * 0.45, r, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = `rgba(255,255,255,${a + 0.04})`;
+      g.beginPath();
+      g.arc(px - r * 0.2, py - r * 0.2, r * 0.8, 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+  // A scatter of sharp glints.
+  for (let i = 0; i < 70; i += 1) {
+    const x = rand() * TILE;
+    const y = rand() * TILE;
+    g.fillStyle = `rgba(255,255,255,${0.55 + rand() * 0.4})`;
+    wrapped(x, y, 2, (px, py) => g.fillRect(px, py, 1, 1));
+  }
+  return tile;
+}
+
+let pebblePattern = null;
+
+function sx(camera, x) {
+  return worldToScreenX(camera, x);
+}
+
+/** A painted band from `inner` to `outer` pixels: flat paint, a touch deeper right at both edges. */
+function paintBand(ctx, cx, cy, inner, outer, deep, mid, light) {
+  const band = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
+  band.addColorStop(0, deep);
+  band.addColorStop(0.07, mid);
+  band.addColorStop(0.5, light);
+  band.addColorStop(0.93, mid);
+  band.addColorStop(1, deep);
+  ctx.fillStyle = band;
+  ctx.beginPath();
+  ctx.arc(cx, cy, outer, 0, Math.PI * 2);
+  ctx.arc(cx, cy, inner, 0, Math.PI * 2, true);
+  ctx.fill();
+}
+
+/** An engraved ring edge: a dark cut with a hairline of light on its inner side. */
+function ringEdge(ctx, cx, cy, radius, dark = 'rgba(10,16,48,0.6)') {
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 1.6, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/** A small four-pointed north star, the motif painted round the eight-foot. */
+function northStar(ctx, x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r * 0.32;
+    if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawHouse(ctx, camera, teeX) {
+  const cx = sx(camera, teeX);
+  if (cx < -260 || cx > 1540) return;
+  paintHouse(ctx, cx, worldToScreenY(0), VIEW.scale);
+}
+
+/** The painted house centred at screen (cx, cy), `k` pixels to the metre: also used by the menus. */
+export function paintHouse(ctx, cx, cy, k) {
+  const r12 = HOUSE.twelveFoot * k;
+  const r8 = HOUSE.eightFoot * k;
+  const r4 = HOUSE.fourFoot * k;
+  const rb = HOUSE.button * k;
+  // A faint halo where the paint bleeds into the white ice.
+  const bleed = ctx.createRadialGradient(cx, cy, r12 - 2, cx, cy, r12 + 10);
+  bleed.addColorStop(0, 'rgba(40,58,160,0.22)');
+  bleed.addColorStop(1, 'rgba(40,58,160,0)');
+  ctx.fillStyle = bleed;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r12 + 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  paintBand(ctx, cx, cy, r8, r12, ICE_COLORS.twelveDeep, ICE_COLORS.twelve, ICE_COLORS.twelveLight);
+  const white = ctx.createRadialGradient(cx, cy, r4, cx, cy, r8);
+  white.addColorStop(0, '#e4ecf6');
+  white.addColorStop(0.5, ICE_COLORS.eight);
+  white.addColorStop(1, '#dde6f2');
+  ctx.fillStyle = white;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r8, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r4, 0, Math.PI * 2, true);
+  ctx.fill();
+  paintBand(ctx, cx, cy, rb, r4, ICE_COLORS.fourDeep, ICE_COLORS.four, ICE_COLORS.fourLight);
+  const button = ctx.createRadialGradient(cx - rb * 0.3, cy - rb * 0.3, 1, cx, cy, rb);
+  button.addColorStop(0, '#ffffff');
+  button.addColorStop(1, '#e2eaf4');
+  ctx.fillStyle = button;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rb, 0, Math.PI * 2);
+  ctx.fill();
+
+  // North stars round the eight-foot, the club's mark.
+  ctx.fillStyle = 'rgba(43,59,163,0.2)';
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const r = (r8 + r4) / 2;
+    northStar(ctx, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.053 * k);
+  }
+
+  // Lantern light lying across the painted rings under their skin of ice.
+  const sheen = ctx.createLinearGradient(cx - r12, cy - r12, cx + r12, cy + r12);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.20)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0.02)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0.0)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.12)');
+  ctx.fillStyle = sheen;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ringEdge(ctx, cx, cy, r12, 'rgba(8,12,44,0.75)');
+  ringEdge(ctx, cx, cy, r8);
+  ringEdge(ctx, cx, cy, r4, 'rgba(4,50,44,0.6)');
+  ringEdge(ctx, cx, cy, rb, 'rgba(4,50,44,0.55)');
+}
+
+/** A line across the sheet at world `x`, `width` metres wide, snapped to whole pixels so it stays sharp. */
+function drawLineAcross(ctx, camera, x, width, color) {
+  const w = Math.max(2, Math.round(width * VIEW.scale));
+  const left = Math.round(sx(camera, x) - w / 2);
+  const top = worldToScreenY(-SHEET.halfWidth);
+  ctx.fillStyle = color;
+  ctx.fillRect(left, top, w, SHEET.halfWidth * 2 * VIEW.scale);
+  return { left, w, top };
+}
+
+/** The broad hog line: crimson with darker edges and a lighter core. */
+function drawHogLine(ctx, camera, x) {
+  const { left, w, top } = drawLineAcross(ctx, camera, x, 0.1, ICE_COLORS.hog);
+  const h = SHEET.halfWidth * 2 * VIEW.scale;
+  ctx.fillStyle = ICE_COLORS.hogDark;
+  ctx.fillRect(left, top, 1, h);
+  ctx.fillRect(left + w - 1, top, 1, h);
+  ctx.fillStyle = 'rgba(255,170,170,0.35)';
+  ctx.fillRect(left + Math.floor(w / 2) - 1, top, 2, h);
+}
+
+function drawHacks(ctx, camera, x, facing) {
+  const px = sx(camera, x);
+  for (const side of [-1, 1]) {
+    const y = worldToScreenY(side * 0.15);
+    const left = px - (facing > 0 ? 15 : 0);
+    ctx.fillStyle = 'rgba(10,16,34,0.25)';
+    ctx.beginPath();
+    ctx.roundRect(left + 1.5, y - 5, 15, 13, 3);
+    ctx.fill();
+    ctx.fillStyle = '#1b1f2a';
+    ctx.beginPath();
+    ctx.roundRect(left, y - 6.5, 15, 13, 3);
+    ctx.fill();
+    const rubber = ctx.createLinearGradient(0, y - 4, 0, y + 4);
+    rubber.addColorStop(0, '#4a5166');
+    rubber.addColorStop(1, '#2c3142');
+    ctx.fillStyle = rubber;
+    ctx.fillRect(left + 2.5, y - 4, 10, 8);
+  }
+}
+
+/** The Lantern Lake crest under centre ice: a lantern in a ring with the rink's name. */
+function drawCentreCrest(ctx, camera) {
+  const cx = sx(camera, (SHEET.nearHogX + SHEET.farHogX) / 2);
+  if (cx < -400 || cx > 1680) return;
+  const cy = worldToScreenY(0);
+  const r = 1.5 * VIEW.scale;
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  ctx.strokeStyle = ICE_COLORS.twelve;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = ICE_COLORS.twelve;
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    northStar(ctx, cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6), i % 4 === 0 ? 7 : 3.5);
+  }
+  // Lantern body.
+  ctx.fillStyle = '#f0a43a';
+  ctx.beginPath();
+  ctx.roundRect(cx - 22, cy - 34, 44, 56, 10);
+  ctx.fill();
+  ctx.fillStyle = ICE_COLORS.twelve;
+  ctx.fillRect(cx - 28, cy - 42, 56, 10);
+  ctx.fillRect(cx - 24, cy + 22, 48, 8);
+  ctx.beginPath();
+  ctx.arc(cx, cy - 48, 10, Math.PI, 0);
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#fff4d0';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 6, 9, 16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = ICE_COLORS.twelve;
+  ctx.font = `bold 30px ${FONT.serif}`;
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '6px';
+  ctx.fillText(RINK.name, cx, cy + r + 34);
+  ctx.letterSpacing = '0px';
+  ctx.font = `italic 18px ${FONT.serif}`;
+  ctx.fillText(RINK.tagline, cx, cy - r - 14);
+  ctx.restore();
+}
+
+/** The aurora overhead mirrored in the polished ice: broad soft bands of green and violet drifting along the sheet. */
+function drawAuroraSheen(ctx, camera, left, right, top, height) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, height);
+  ctx.clip();
+  const bands = [
+    ['61,255,176', 0.075, 9.5, 0.2],
+    ['155,107,255', 0.07, 13, 2.1],
+    ['47,208,224', 0.05, 7, 4.2],
+  ];
+  for (const [rgb, alpha, period, phase] of bands) {
+    const base = -camera.x * VIEW.scale * 0.6;
+    const span = period * VIEW.scale;
+    const offset = ((base + phase * VIEW.scale) % span + span) % span;
+    for (let x = offset - span; x < 1280 + span; x += span) {
+      // Soft at both ends so no band shows an edge.
+      const g = ctx.createLinearGradient(x, 0, x + span * 0.7, 0);
+      g.addColorStop(0, `rgba(${rgb},0)`);
+      g.addColorStop(0.5, `rgba(${rgb},${alpha})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, top, span * 0.7, height);
+    }
+  }
+  ctx.restore();
+}
+
+/** Paint the sheet (ice, houses, lines, hacks, boards) for the camera's view. */
+export function drawIceSheet(ctx, camera) {
+  if (!pebblePattern) pebblePattern = ctx.createPattern(makePebbleTile(), 'repeat');
+  const left = sx(camera, 0);
+  const right = sx(camera, SHEET.length);
+  const top = worldToScreenY(-SHEET.halfWidth);
+  const bottom = worldToScreenY(SHEET.halfWidth);
+  const height = bottom - top;
+
+  const across = ctx.createLinearGradient(0, top, 0, bottom);
+  across.addColorStop(0, ICE_COLORS.iceEdge);
+  across.addColorStop(0.16, ICE_COLORS.ice);
+  across.addColorStop(0.5, ICE_COLORS.iceMid);
+  across.addColorStop(0.84, ICE_COLORS.ice);
+  across.addColorStop(1, ICE_COLORS.iceEdge);
+  ctx.fillStyle = across;
+  ctx.fillRect(left, top, right - left, height);
+
+  drawCentreCrest(ctx, camera);
+  drawHouse(ctx, camera, SHEET.nearTeeX);
+  drawHouse(ctx, camera, SHEET.farTeeX);
+
+  // Centre line from hack to hack, tee and back lines, and the broad hog lines.
+  ctx.fillStyle = ICE_COLORS.line;
+  ctx.fillRect(sx(camera, SHEET.hackX), Math.round(worldToScreenY(0)) - 1, (SHEET.farHackX - SHEET.hackX) * VIEW.scale, 2);
+  for (const x of [SHEET.nearTeeX, SHEET.farTeeX, SHEET.nearBackX, SHEET.farBackX]) drawLineAcross(ctx, camera, x, 0.018, ICE_COLORS.line);
+  drawHogLine(ctx, camera, SHEET.nearHogX);
+  drawHogLine(ctx, camera, SHEET.farHogX);
+  drawLineAcross(ctx, camera, SHEET.hackX, 0.012, 'rgba(23,33,66,0.6)');
+  drawLineAcross(ctx, camera, SHEET.farHackX, 0.012, 'rgba(23,33,66,0.6)');
+  drawHacks(ctx, camera, SHEET.hackX, 1);
+  drawHacks(ctx, camera, SHEET.farHackX, -1);
+
+  drawAuroraSheen(ctx, camera, left, right, top, height);
+
+  // Pebble over everything painted, anchored to the ice so it slides with the camera.
+  pebblePattern.setTransform(new DOMMatrix().translate(left % TILE, top));
+  ctx.fillStyle = pebblePattern;
+  ctx.fillRect(left, top, right - left, height);
+
+  // The boards throw a soft shadow a hand's width onto the ice.
+  for (const [edge, dir] of [
+    [top, 1],
+    [bottom, -1],
+  ]) {
+    const shade = ctx.createLinearGradient(0, edge, 0, edge + dir * 18);
+    shade.addColorStop(0, 'rgba(14,24,56,0.32)');
+    shade.addColorStop(1, 'rgba(14,24,56,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(left, dir > 0 ? edge : edge - 18, right - left, 18);
+  }
+
+  // Side boards and backboards.
+  ctx.fillStyle = ICE_COLORS.board;
+  ctx.fillRect(left - 8, top - 7, right - left + 16, 7);
+  ctx.fillRect(left - 8, bottom, right - left + 16, 7);
+  ctx.fillStyle = 'rgba(170,200,240,0.45)';
+  ctx.fillRect(left - 8, top - 2, right - left + 16, 1);
+  ctx.fillRect(left - 8, bottom + 1, right - left + 16, 1);
+  ctx.fillStyle = 'rgba(255,200,120,0.25)';
+  ctx.fillRect(left - 8, top - 7, right - left + 16, 1);
+  ctx.fillRect(left - 8, bottom + 6, right - left + 16, 1);
+  ctx.fillStyle = '#3b2a1e';
+  ctx.fillRect(left - 10, top - 7, 10, height + 14);
+  ctx.fillRect(right, top - 7, 10, height + 14);
+}
