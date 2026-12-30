@@ -130,7 +130,10 @@ export function planShot(stones, stoneId, ctx, level, random) {
  */
 export function beginShotPlan(stones, stoneId, ctx, level, random) {
   const frozen = cloneStones(stones);
-  const candidates = listCandidates(frozen, ctx);
+  const all = listCandidates(frozen, ctx);
+  // A drill asks only for its own kind of shot (ctx.only), when there is one to play.
+  const fitting = ctx.only ? all.filter((shot) => ctx.only.includes(shot.kind)) : all;
+  const candidates = fitting.length > 0 ? fitting : all;
   let next = 0;
   return {
     advance(budgetMs) {
@@ -145,10 +148,13 @@ export function beginShotPlan(stones, stoneId, ctx, level, random) {
   };
 }
 
+/** The best candidate by value, leaned by the skip's style (`level.bias`, points per kind); weaker levels sometimes slip to the next. */
 function chooseShot(candidates, level, random) {
-  candidates.sort((a, b) => b.value - a.value);
+  const bias = level.bias ?? {};
+  const leaned = (shot) => shot.value + (bias[shot.kind] ?? 0);
+  candidates.sort((a, b) => leaned(b) - leaned(a));
   let choice = candidates[0];
-  if (level.slip > 0 && candidates.length > 1 && random.next() < level.slip && candidates[1].value > choice.value - 0.35) choice = candidates[1];
+  if (level.slip > 0 && candidates.length > 1 && random.next() < level.slip && leaned(candidates[1]) > leaned(choice) - 0.35) choice = candidates[1];
   const deliverSpeed = isHitShot(choice) || choice.kind === 'throw-through' ? choice.speed : choice.speed * DRAW_HOLDBACK;
   return { ...choice, deliverSpeed, turnName: choice.spin > 0 ? 'clockwise' : 'counter-clockwise', alternatives: candidates.length };
 }

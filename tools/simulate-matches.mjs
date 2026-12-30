@@ -1,6 +1,7 @@
 // Plays whole AI-versus-AI matches headlessly with the game's own rules, physics, planner and
 // sweepers, and prints each end, the shots called and how long planning took.
-// Run: node tools/simulate-matches.mjs [matches] [level]
+// With a skip style the Ravens (team 1) play in it, and the shot kinds are counted per club.
+// Run: node tools/simulate-matches.mjs [matches] [level] [steady|hitter|architect]
 const { createSeededRandom } = await import('../game/src/core/seeded-random.js');
 const rules = await import('../game/src/core/match-rules.js');
 const { RELEASE_POINT } = await import('../game/src/core/sheet-geometry.js');
@@ -9,9 +10,14 @@ const { releaseVelocity } = await import('../game/src/core/shot-solver.js');
 const { planShot, buildThrowContext, AI_LEVELS } = await import('../game/src/ai/shot-planner.js');
 const { decideSweep } = await import('../game/src/ai/sweep-controller.js');
 
+const { styledLevel } = await import('../game/src/ai/skip-styles.js');
+
 const matches = Number(process.argv[2] ?? 2);
 const level = AI_LEVELS[process.argv[3] ?? 'provincial'];
+const style = process.argv[4] ?? null;
+const levels = [level, style ? styledLevel(level, style) : level];
 const kinds = {};
+const kindsByClub = [{}, {}];
 let planMs = 0;
 let plans = 0;
 let hammerScores = 0;
@@ -31,7 +37,8 @@ for (let m = 0; m < matches; m += 1) {
       const stone = rules.nextStoneFor(match, team);
       const ctx = buildThrowContext(match, team);
       const t0 = performance.now();
-      const plan = planShot(match.stones, stone.id, ctx, level, random);
+      const plan = planShot(match.stones, stone.id, ctx, levels[team], random);
+      kindsByClub[team][plan.kind] = (kindsByClub[team][plan.kind] ?? 0) + 1;
       planMs += performance.now() - t0;
       plans += 1;
       kinds[plan.kind] = (kinds[plan.kind] ?? 0) + 1;
@@ -72,3 +79,7 @@ for (let m = 0; m < matches; m += 1) {
 console.log(`plans: ${plans}, mean ${(planMs / plans).toFixed(0)} ms; ends ${ends}: hammer scored ${hammerScores}, steals ${steals}, blanks ${blanks}`);
 console.log('shot kinds', kinds);
 console.log(`stones in play: after throws 9-13 ${(liveMid / midSamples).toFixed(1)}, at end of end ${(liveAtEnd / ends).toFixed(1)}`);
+if (style) {
+  console.log('Loons (plain) shot kinds', kindsByClub[0]);
+  console.log(`Ravens (${style}) shot kinds`, kindsByClub[1]);
+}

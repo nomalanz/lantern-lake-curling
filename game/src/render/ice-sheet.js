@@ -27,13 +27,16 @@ export const ICE_COLORS = Object.freeze({
 });
 
 const TILE = 256;
+/** The pebble tile is painted at this many pixels per screen pixel, so it stays crisp under the house close-up. */
+const TILE_DETAIL = 2;
 
 /** Repeating pebble: lit frozen droplets (bright crown, soft shadow) over faint scraper streaks, wrapped at the tile edges. */
 function makePebbleTile() {
   const tile = document.createElement('canvas');
-  tile.width = TILE;
-  tile.height = TILE;
+  tile.width = TILE * TILE_DETAIL;
+  tile.height = TILE * TILE_DETAIL;
   const g = tile.getContext('2d');
+  g.scale(TILE_DETAIL, TILE_DETAIL);
   let seed = 7;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -203,25 +206,36 @@ export function paintHouse(ctx, cx, cy, k) {
   ringEdge(ctx, cx, cy, rb, 'rgba(4,50,44,0.55)');
 }
 
-/** A line across the sheet at world `x`, `width` metres wide, snapped to whole pixels so it stays sharp. */
+/**
+ * Snap a span along one axis to whole device pixels under whatever zoom and screen scale are in
+ * force (`scale`, `offset`: that axis of the current transform): returns { start, size, px } in
+ * drawing units, where px is one device pixel. Lines drawn this way keep hard edges in the close-up.
+ */
+function snapSpan(scale, offset, start, size, minPixels) {
+  const pixels = Math.max(minPixels, Math.round(size * scale));
+  const first = Math.round(start * scale + offset - pixels / 2 + (size * scale) / 2);
+  return { start: (first - offset) / scale, size: pixels / scale, px: 1 / scale };
+}
+
+/** A line across the sheet at world `x`, `width` metres wide, snapped to whole device pixels so it stays sharp. */
 function drawLineAcross(ctx, camera, x, width, color) {
-  const w = Math.max(2, Math.round(width * VIEW.scale));
-  const left = Math.round(sx(camera, x) - w / 2);
+  const m = ctx.getTransform();
+  const span = snapSpan(m.a, m.e, sx(camera, x) - (width * VIEW.scale) / 2, width * VIEW.scale, 2);
   const top = worldToScreenY(-SHEET.halfWidth);
   ctx.fillStyle = color;
-  ctx.fillRect(left, top, w, SHEET.halfWidth * 2 * VIEW.scale);
-  return { left, w, top };
+  ctx.fillRect(span.start, top, span.size, SHEET.halfWidth * 2 * VIEW.scale);
+  return { left: span.start, w: span.size, top, px: span.px };
 }
 
 /** The broad hog line: crimson with darker edges and a lighter core. */
 function drawHogLine(ctx, camera, x) {
-  const { left, w, top } = drawLineAcross(ctx, camera, x, 0.1, ICE_COLORS.hog);
+  const { left, w, top, px } = drawLineAcross(ctx, camera, x, 0.1, ICE_COLORS.hog);
   const h = SHEET.halfWidth * 2 * VIEW.scale;
   ctx.fillStyle = ICE_COLORS.hogDark;
-  ctx.fillRect(left, top, 1, h);
-  ctx.fillRect(left + w - 1, top, 1, h);
+  ctx.fillRect(left, top, px, h);
+  ctx.fillRect(left + w - px, top, px, h);
   ctx.fillStyle = 'rgba(255,170,170,0.35)';
-  ctx.fillRect(left + Math.floor(w / 2) - 1, top, 2, h);
+  ctx.fillRect(left + Math.round(w / px / 2 - 1) * px, top, 2 * px, h);
 }
 
 function drawHacks(ctx, camera, x, facing) {
@@ -346,7 +360,9 @@ export function drawIceSheet(ctx, camera) {
 
   // Centre line from hack to hack, tee and back lines, and the broad hog lines.
   ctx.fillStyle = ICE_COLORS.line;
-  ctx.fillRect(sx(camera, SHEET.hackX), Math.round(worldToScreenY(0)) - 1, (SHEET.farHackX - SHEET.hackX) * VIEW.scale, 2);
+  const m = ctx.getTransform();
+  const centre = snapSpan(m.d, m.f, worldToScreenY(0) - 1, 2, 2);
+  ctx.fillRect(sx(camera, SHEET.hackX), centre.start, (SHEET.farHackX - SHEET.hackX) * VIEW.scale, centre.size);
   for (const x of [SHEET.nearTeeX, SHEET.farTeeX, SHEET.nearBackX, SHEET.farBackX]) drawLineAcross(ctx, camera, x, 0.018, ICE_COLORS.line);
   drawHogLine(ctx, camera, SHEET.nearHogX);
   drawHogLine(ctx, camera, SHEET.farHogX);
@@ -358,7 +374,7 @@ export function drawIceSheet(ctx, camera) {
   drawAuroraSheen(ctx, camera, left, right, top, height);
 
   // Pebble over everything painted, anchored to the ice so it slides with the camera.
-  pebblePattern.setTransform(new DOMMatrix().translate(left % TILE, top));
+  pebblePattern.setTransform(new DOMMatrix().translate(left % TILE, top).scale(1 / TILE_DETAIL));
   ctx.fillStyle = pebblePattern;
   ctx.fillRect(left, top, right - left, height);
 

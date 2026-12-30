@@ -39,13 +39,20 @@ function runMenuAction(state, action, value) {
     case 'ends':
       state.menu.ends = value;
       break;
+    case 'skip':
+      state.menu.skip = value;
+      break;
+    case 'drill':
+      state.menu.drill = value;
+      break;
     case 'start':
-    case 'rematch':
       startMatch(state, state.menu);
       break;
+    case 'rematch':
     case 'restart':
+      // Play the same again: same mode, level, skip, length or drill.
       state.paused = false;
-      startMatch(state, { mode: state.mode, level: state.levelKey, ends: state.match.endsPlanned });
+      startMatch(state, { mode: state.mode, level: state.levelKey, ends: state.match.endsPlanned, skip: state.skipKey, drill: state.drill ? state.drill.key : state.menu.drill });
       break;
     case 'help':
       state.helpOpen = true;

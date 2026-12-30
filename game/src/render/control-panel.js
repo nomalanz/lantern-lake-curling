@@ -2,9 +2,9 @@
 // named zones (guard, draw, tap, control, normal, peel) and the called zone lit, the turn, and the
 // keys. While a stone runs it becomes the sweep meter, with the stone's speed, who is on the
 // brooms, and a legend for the WHOA and HURRY marks on the ice.
-import { stonesLeft } from '../core/match-rules.js';
+import { nextStoneFor, stonesLeft } from '../core/match-rules.js';
 import { WEIGHT_MAX, WEIGHT_ZONES, describeWeight } from '../core/weight-scale.js';
-import { PHASE, currentAim, isHumanTurn, thrower } from '../game/match-session.js';
+import { PHASE, crewFor, currentAim, isHumanTurn, thrower } from '../game/match-session.js';
 import { TEAMS } from '../game/team-identity.js';
 import { UI, drawTurnIcon, glassPanel, haloText, keycap, pill, textWidth } from './ui-kit.js';
 
@@ -106,11 +106,14 @@ function drawAimPanel(ctx, state) {
   const human = isHumanTurn(state);
   const colors = TEAMS[team];
   const stoneNumber = state.match.stonesPerTeam - stonesLeft(state.match, team) + 1;
-  let who = colors.name.toUpperCase();
-  if (state.mode === 'duo') who += team === 0 ? ' · PLAYER 1' : ' · PLAYER 2';
-  else if (human) who += ' · YOUR SHOT';
-  else who += "' SKIP";
-  haloText(ctx, who, 16, 676, { size: 18, weight: '800', color: colors.text, spacing: 0.8 });
+  // Who is in the hack by the rotation, their club and position, and whose turn it is.
+  const crew = crewFor(state, nextStoneFor(state.match, team));
+  const name = crew.thrower.name.toUpperCase();
+  haloText(ctx, name, 16, 676, { size: 18, weight: '800', color: colors.text, spacing: 0.8 });
+  let role = `${colors.name} ${crew.position.toLowerCase()}`;
+  if (state.mode === 'duo') role += team === 0 ? ' · player 1' : ' · player 2';
+  else if (human) role += ' · your shot';
+  haloText(ctx, role, 16 + textWidth(ctx, name, 18, '800', 0.8) + 10, 676, { size: 13, weight: 'bold', color: UI.dim, haloWidth: 2 });
   // The call is on the plate and the lie in the top bar; this line says which stone and what to do.
   let status = `Stone ${stoneNumber} of ${state.match.stonesPerTeam} · ${human ? 'T asks your skip for a call' : 'the broom is set'}`;
   if (state.hintJob || (!human && !state.plan)) status = 'The skip is reading the ice...';
@@ -129,7 +132,9 @@ function drawRunPanel(ctx, state) {
   const team = stone.team;
   const colors = TEAMS[team];
   const human = state.humans[team];
-  haloText(ctx, `${colors.name.toUpperCase()} ${state.phase === PHASE.DELIVER ? 'DELIVERING' : 'SWEEPERS'}`, 16, 676, { size: 18, weight: '800', color: colors.text, spacing: 0.8 });
+  const crew = crewFor(state, stone);
+  const heading = state.phase === PHASE.DELIVER ? `${crew.thrower.short} delivering` : `${crew.sweepers[0].short} & ${crew.sweepers[1].short} sweeping`;
+  haloText(ctx, heading.toUpperCase(), 16, 676, { size: 18, weight: '800', color: colors.text, spacing: 0.8 });
   const speed = Math.hypot(stone.vx, stone.vy);
   haloText(ctx, state.phase === PHASE.DELIVER ? 'Out of the hack...' : `Stone speed ${speed.toFixed(2)} m/s${state.fastForward ? ' · fast-forward' : ''}`, 16, 698, { size: 13, weight: 'normal', color: UI.text });
   const x = GAUGE.x;
@@ -193,7 +198,12 @@ function drawRunPanel(ctx, state) {
 }
 
 function drawSettledPanel(ctx, state) {
-  const lie = state.lie ?? { team: -1, text: '' };
+  let lie = state.lie ?? { team: -1, text: '' };
+  if (state.drill) {
+    // In a drill the card is what counts: the stone just scored and the running total.
+    const scores = state.drill.scores;
+    lie = { team: 0, text: scores.length ? `Stone ${scores.length}: ${scores[scores.length - 1]} · total ${state.drill.total}` : '' };
+  }
   haloText(ctx, state.phase === PHASE.END_REVIEW ? `END ${state.match.endNumber} COMPLETE` : 'STONES AT REST', 16, 676, { size: 18, weight: '800', color: UI.gold, spacing: 1 });
   haloText(ctx, lie.text, 16, 698, { size: 14, color: lie.team >= 0 ? TEAMS[lie.team].text : UI.text });
   const label = 'to continue';

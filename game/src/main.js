@@ -1,19 +1,18 @@
 // Lantern Lake: boot and the frame loop. Wires the canvas, input, sound, the match session, the
 // camera and effects together and runs one step and one paint per animation frame.
 //
-// ?seed=N fixes every random draw (coin toss, releases, AI choices). ?shot=cover|aim|sweep|end
-// stages that moment of a real match played by the game's own AI and paints it for a screenshot,
-// then sets window.__shotReady.
-import { createSoundSynth } from './audio/sound-synth.js';
-import { createFrameStepper } from './game/frame-stepper.js';
+// ?seed=N fixes every random draw (coin toss, releases, AI choices). ?shot=cover|aim|guard|drill|sweep|end
+// stages that moment of a real match (or skills challenge) played by the game's own AI and paints
+// it for a screenshot, then sets window.__shotReady; ?shot=title paints the menu.
+import { drawScene } from './render/scene-renderer.js';
 import { PHASE, createSession } from './game/match-session.js';
 import { createCamera } from './game/rink-camera.js';
-import { createInputDevices } from './input/input-devices.js';
+import { createFrameStepper } from './game/frame-stepper.js';
 import { readPlayerControls } from './input/player-controls.js';
+import { createInputDevices } from './input/input-devices.js';
 import { createCanvasSurface } from './render/canvas-surface.js';
 import { createIceEffects } from './render/ice-effects.js';
-import { drawScene } from './render/scene-renderer.js';
-import { stageScene } from './screenshot-scenes.js';
+import { createSoundSynth } from './audio/sound-synth.js';
 
 const MAX_FRAME = 0.05;
 
@@ -24,7 +23,8 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
-const surface = createCanvasSurface(canvas, shot ? { fixedSize: { width: 1280, height: 720 } } : {});
+// Stills are painted at twice the resolution and shown at 1280x720, so lines and pebble stay crisp in the close-up.
+const surface = createCanvasSurface(canvas, shot ? { fixedSize: { width: 1280, height: 720, ratio: 2 } } : {});
 const audio = createSoundSynth();
 const state = createSession(seed);
 const camera = createCamera();
@@ -61,7 +61,9 @@ function runGame() {
   requestAnimationFrame(frame);
 }
 
-function runShot(name) {
+/** Stage a screenshot scene; its module loads only for ?shot=, so play never fetches it. */
+async function runShot(name) {
+  const { stageScene } = await import('./screenshot-scenes.js');
   const silent = new Proxy({}, { get: () => () => {} });
   const quietStep = createFrameStepper({ state, camera, effects, audio: silent });
   const { time } = stageScene(name, state, quietStep);

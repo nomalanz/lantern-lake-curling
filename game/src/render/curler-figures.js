@@ -1,4 +1,5 @@
-// The curlers seen from above, in their club jackets and toques: the skip holding the broom where
+// The curlers seen from above, in their club jackets, each in their own toque, pom-pom and scarf
+// (a named curler's look from the rosters): the skip holding the broom where
 // the shot is aimed (working it while they call the sweep), the thrower sliding out of the hack in
 // a low lunge, the two sweepers who shuffle beside the stone and throw their weight into every
 // stroke, and a club jumping and swinging its brooms when a shot or an end goes its way.
@@ -10,33 +11,76 @@ const K = VIEW.scale;
 const PANTS = '#1b2030';
 const GLOVE = '#15161c';
 const SKIN = '#e8b48f';
-const TOQUE_LIGHT = '#5a6378';
 
 function lerp(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
+/** The club's own look, for a figure drawn without a named curler. */
+function clubLook(team) {
+  return { toque: TEAMS[team].toque, scarf: TEAMS[team].handleLight, pom: TEAMS[team].handle };
+}
+
+/**
+ * The curler's scarf: wrapped round the neck, with a fringed tail trailing behind them that
+ * flutters as they move (`flutter`, -1 to 1).
+ */
+function drawScarf(ctx, look, x, y, facing, flutter) {
+  const fx = Math.cos(facing);
+  const fy = Math.sin(facing);
+  const r = 0.1 * K;
+  const neck = { x: x - fx * r * 0.9, y: y - fy * r * 0.9 };
+  const side = { x: -fy, y: fx };
+  const sway = 0.08 * K * flutter;
+  const tip = { x: neck.x - fx * 0.34 * K + side.x * (0.12 * K + sway), y: neck.y - fy * 0.34 * K + side.y * (0.12 * K + sway) };
+  const bend = { x: neck.x - fx * 0.12 * K + side.x * (0.02 * K - sway), y: neck.y - fy * 0.12 * K + side.y * (0.02 * K - sway) };
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 0.09 * K;
+  ctx.beginPath();
+  ctx.moveTo(neck.x, neck.y);
+  ctx.quadraticCurveTo(bend.x, bend.y, tip.x, tip.y);
+  ctx.stroke();
+  ctx.strokeStyle = look.scarf;
+  ctx.lineWidth = 0.068 * K;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 0.012 * K;
+  ctx.setLineDash([0.03 * K, 0.035 * K]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // The wrap round the neck, under the toque's brim.
+  ctx.strokeStyle = look.scarf;
+  ctx.lineWidth = 0.05 * K;
+  ctx.beginPath();
+  ctx.arc(x - fx * r * 0.2, y - fy * r * 0.2, r * 0.95, facing + Math.PI * 0.35, facing + Math.PI * 1.65);
+  ctx.stroke();
+}
+
 /**
  * A head seen from the top, looking along `facing`: the face peeks out in front of a knitted
- * toque with ribs running to a small pom-pom in the club colour.
+ * toque in the curler's own colour, ribs running to their pom-pom, a scarf round the neck.
  */
-function drawHead(ctx, team, x, y, facing) {
-  const colors = TEAMS[team];
+function drawHead(ctx, team, x, y, facing, look = clubLook(team), flutter = 0) {
   const r = 0.1 * K;
   const fx = Math.cos(facing);
   const fy = Math.sin(facing);
+  drawScarf(ctx, look, x, y, facing, flutter);
   ctx.fillStyle = SKIN;
   ctx.beginPath();
   ctx.ellipse(x + fx * r * 0.6, y + fy * r * 0.6, r * 0.62, r * 0.8, facing, 0, Math.PI * 2);
   ctx.fill();
   const cx = x - fx * r * 0.15;
   const cy = y - fy * r * 0.15;
-  const knit = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
-  knit.addColorStop(0, TOQUE_LIGHT);
-  knit.addColorStop(1, colors.toque);
-  ctx.fillStyle = knit;
+  ctx.fillStyle = look.toque;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+  ctx.fill();
+  const knit = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r * 1.08);
+  knit.addColorStop(0, 'rgba(255,255,255,0.38)');
+  knit.addColorStop(0.6, 'rgba(255,255,255,0.05)');
+  knit.addColorStop(1, 'rgba(0,0,0,0.3)');
+  ctx.fillStyle = knit;
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 1;
@@ -47,10 +91,13 @@ function drawHead(ctx, team, x, y, facing) {
     ctx.lineTo(cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.85);
     ctx.stroke();
   }
-  ctx.fillStyle = colors.handle;
+  ctx.fillStyle = look.pom;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.3, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 0.36, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.4)';
   ctx.beginPath();
   ctx.arc(cx - r * 0.1, cy - r * 0.1, r * 0.11, 0, Math.PI * 2);
@@ -117,7 +164,7 @@ function figureShadow(ctx, x, y, rx, ry, angle) {
  * shadow stays behind; `pose.step` (-1 to 1) shuffles the boots as they walk.
  */
 function drawStandingCurler(ctx, team, x, y, facing, pad, pose = {}) {
-  const { hop = 0, step = 0 } = pose;
+  const { hop = 0, step = 0, look = clubLook(team), flutter = 0 } = pose;
   const colors = TEAMS[team];
   figureShadow(ctx, x + 0.1 * K, y + 0.12 * K, 0.36 * K * (1 - 0.18 * hop), 0.27 * K * (1 - 0.18 * hop), facing);
   ctx.save();
@@ -200,7 +247,7 @@ function drawStandingCurler(ctx, team, x, y, facing, pad, pose = {}) {
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.restore();
-  drawHead(ctx, team, x + cos * 0.015 * K, y + sin * 0.015 * K, facing);
+  drawHead(ctx, team, x + cos * 0.015 * K, y + sin * 0.015 * K, facing, look, flutter || step || hop);
   ctx.restore();
 }
 
@@ -208,7 +255,7 @@ function drawStandingCurler(ctx, team, x, y, facing, pad, pose = {}) {
  * The skip standing behind the broom, holding it on the spot the shot is aimed at. `calling`
  * makes them work the broom side to side while they shout for the sweepers (or cheer a good shot).
  */
-export function drawSkip(ctx, camera, team, broom, stone, time = 0, calling = false) {
+export function drawSkip(ctx, camera, team, broom, stone, time = 0, calling = false, look = clubLook(team)) {
   let wx = broom.x + 0.5;
   let wy = broom.y;
   // Step back and aside as a running stone comes near, staying on the house end of the shot.
@@ -223,7 +270,7 @@ export function drawSkip(ctx, camera, team, broom, stone, time = 0, calling = fa
   const pad = { x: worldToScreenX(camera, broom.x), y: worldToScreenY(broom.y) };
   if (wy !== broom.y) pad.y = y + (pad.y - y) * 0.3;
   if (calling) pad.y += Math.sin(time * 2 * Math.PI * 2.6) * 0.2 * K;
-  drawStandingCurler(ctx, team, x, y, Math.PI, pad, { hop: calling ? Math.abs(Math.sin(time * 2 * Math.PI * 1.3)) * 0.35 : 0 });
+  drawStandingCurler(ctx, team, x, y, Math.PI, pad, { hop: calling ? Math.abs(Math.sin(time * 2 * Math.PI * 1.3)) * 0.35 : 0, look, flutter: Math.sin(time * 1.7) * 0.5 });
 }
 
 /** Four-pointed glints of lantern light around a celebrating curler. */
@@ -253,22 +300,22 @@ function drawCheerGlints(ctx, x, y, time, seed) {
 
 /**
  * Curlers celebrating at world `spots` ({ x, y, facing }): jumping in turn, brooms swinging in a
- * wide arc over the ice, lantern glints around them.
+ * wide arc over the ice, lantern glints around them. `looks` dresses each one (by spot).
  */
-export function drawCelebration(ctx, camera, team, spots, time) {
+export function drawCelebration(ctx, camera, team, spots, time, looks = []) {
   spots.forEach((spot, i) => {
     const x = worldToScreenX(camera, spot.x);
     const y = worldToScreenY(spot.y);
     const swing = spot.facing + Math.sin(time * 5.2 + i * 1.9) * 1.1;
     const pad = { x: x + Math.cos(swing) * 0.62 * K, y: y + Math.sin(swing) * 0.62 * K };
     const hop = Math.abs(Math.sin(time * 4.4 + i * 1.3));
-    drawStandingCurler(ctx, team, x, y, spot.facing, pad, { hop });
+    drawStandingCurler(ctx, team, x, y, spot.facing, pad, { hop, look: looks[i] ?? clubLook(team), flutter: Math.sin(time * 4.4 + i) });
     drawCheerGlints(ctx, x, y, time, i * 2.1);
   });
 }
 
 /** The thrower sliding out of the hack in a lunge, hand on the stone until the release. */
-export function drawThrower(ctx, camera, team, throwerX, holding) {
+export function drawThrower(ctx, camera, team, throwerX, holding, look = clubLook(team)) {
   const colors = TEAMS[team];
   const x = worldToScreenX(camera, throwerX);
   const y = worldToScreenY(0.02);
@@ -301,7 +348,7 @@ export function drawThrower(ctx, camera, team, throwerX, holding) {
   ctx.moveTo(x + 0.05 * K, y - 0.12 * K);
   ctx.lineTo(x - 0.05 * K, y - 0.24 * K);
   ctx.stroke();
-  drawHead(ctx, team, x + 0.2 * K, y - 0.01 * K, 0);
+  drawHead(ctx, team, x + 0.2 * K, y - 0.01 * K, 0, look, 0.4);
 }
 
 /**
@@ -326,15 +373,15 @@ export function sweeperPositions(stone, sweepLevel, time) {
 /**
  * The two sweepers at `positions` (from sweeperPositions). While they sweep they put their weight
  * into each stroke: the body sways toward the brush and the shoulders twist with it, in time with
- * the scrub; while the stone runs they shuffle along beside it.
+ * the scrub; while the stone runs they shuffle along beside it. `looks` dresses each sweeper.
  */
-export function drawSweepers(ctx, camera, team, positions, time = 0, sweepLevel = 0, walking = true) {
+export function drawSweepers(ctx, camera, team, positions, time = 0, sweepLevel = 0, walking = true, looks = []) {
   positions.forEach(({ body, pad, facing }, i) => {
     const stroke = Math.sin(time * 2 * Math.PI * 4.2 + (i === 1 ? Math.PI : 0));
     const sway = stroke * sweepLevel;
     const x = worldToScreenX(camera, body.x) + Math.cos(facing) * sway * 0.05 * K;
     const y = worldToScreenY(body.y) + Math.sin(facing) * sway * 0.05 * K;
     const step = walking ? Math.sin(time * 2 * Math.PI * 1.7 + i * 1.4) : 0;
-    drawStandingCurler(ctx, team, x, y, facing + sway * 0.16, { x: worldToScreenX(camera, pad.x), y: worldToScreenY(pad.y) }, { step });
+    drawStandingCurler(ctx, team, x, y, facing + sway * 0.16, { x: worldToScreenX(camera, pad.x), y: worldToScreenY(pad.y) }, { step, look: looks[i] ?? clubLook(team), flutter: walking ? Math.sin(time * 2 * Math.PI * 1.7 + i) : stroke * 0.3 });
   });
 }

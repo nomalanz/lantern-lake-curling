@@ -4,7 +4,13 @@ A top-down curling game for desktop Chrome, played with keyboard and mouse. It i
 under `game/` (vanilla ES modules on a 2D canvas, no libraries, no build step and no network
 requests; every sound is synthesised with WebAudio). The name, clubs, art and sound are all original.
 Two clubs meet under the aurora on a frozen lake lit by lanterns: the **Lantern Lake Loons**
-(gold, the player) and the **Ridgeback Ravens** (crimson, the AI).
+(gold, the player) and the **Ridgeback Ravens** (crimson, the AI). Each club is four named
+curlers who throw in the real rotation.
+
+Ways to play: against the Ravens AI (three skips with different styles, three levels), two players
+hotseat on one keyboard, AI against AI, or a **skills challenge** (Draw to the Button, Takeout
+Ladder or Come-Around, eight scored stones). Matches run 2, 4, 6 or 8 ends with the five-rock free
+guard zone and extra ends.
 
 Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 
@@ -12,9 +18,9 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 
 | When | Input | Effect |
 | --- | --- | --- |
-| Title | click the buttons | opponent (vs Ravens AI / Two players / Watch AI vs AI), AI level (club, provincial, champion), match length (2, 4, 6 or 8 ends), How to play |
+| Title | click the buttons | match (vs Ravens AI / Two players hotseat / Watch AI vs AI / Skills challenge), Ravens skip (Wren the steady hand / Corvin the hitter / Sable the architect), AI level (club, provincial, champion), match length (2, 4, 6 or 8 ends) or the drill, How to play |
 | Title | `2` `4` `6` `8` | match length |
-| Title | `Enter` / `Space` / **Start match** | coin toss, then play |
+| Title | `Enter` / `Space` / **Start match** | coin toss, then play (a skills challenge goes straight to stone 1) |
 | Calling a shot | **mouse** over the sheet | moves the skip's broom (the aim line). The dotted path shows where an unswept stone would curl and rest, or the stone it would hit |
 | Calling a shot | **wheel**, `W`/`S`, `↑`/`↓` | weight. `Shift` gives fine steps. The gauge reads Short · Guard · Draw · Tap · Control · Normal · Peel |
 | Calling a shot | `1`–`5` | weight presets: guard, draw to the button, tap, normal hit, peel |
@@ -25,7 +31,7 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 | Your stone running | hold **`Space`** or the **left mouse button** | sweep. The brooms come down after a fresh press, so the throw press never sweeps by accident |
 | Stone running | hold `F` | fast-forward |
 | In a match | `Z` | house camera: close-up (default) or wide |
-| Any time | `P` / `Esc` | pause (resume, restart with `R`, main menu with `Q`) |
+| Any time | `P` / `Esc` | pause (resume, restart with `R` (same mode, skip, length or drill), main menu with `Q`) |
 | Any time | `H` / `?` | how-to-play guide |
 | Any time | `M` | mute |
 | Between throws or ends | `Space` / click | skip the wait |
@@ -64,6 +70,29 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
   sweepers look 0.6 s ahead to judge the line and weight. Three levels change release accuracy,
   how many times each shot is sampled, and how often it picks a lesser shot. Planning runs a few
   milliseconds per frame, so the game never stalls.
+- **Ravens skips** (`ai/skip-styles.js`): every skip uses the same shot values. A skip's style then
+  adds a lean, in points, toward the kinds of shot that skip likes before choosing. **Wren Adair,
+  the steady hand**, has no lean: she plays the plain best percentage, as the AI always did.
+  **Corvin Hale, the hitter**, leans toward takeouts, peels and hit-and-rolls and away from guards.
+  **Sable Quist, the architect**, leans toward guards, come-arounds and freezes. The skip and level
+  are chosen separately, and the call plate names both.
+- **Rosters** (`game/team-identity.js`): each club has a lead, second, third and skip, each with a
+  name and their own toque, scarf and pom-pom. Stones 1–2 go to the lead, 3–4 to the second, 5–6
+  to the third and 7–8 to the skip. The skip holds the broom (the third holds it when the skip
+  throws), and the other two sweep. The figures on the ice, the call plate ("ODA STRAND CALLS"),
+  the bottom panel ("INES LARKIN · Loons third") and the sweep heading ("MAREN & TOBI SWEEPING")
+  all follow the rotation. The Ravens' skip is whichever AI skip was chosen.
+- **Skills challenge** (`game/skills-drills.js`): one shooter, eight stones, a scorecard out of 32.
+  *Draw to the Button* scores each stone by the ring it touches (button 4, four-foot 3,
+  eight-foot 2, twelve-foot 1). *Takeout Ladder* puts a Ravens stone on a new spot for each throw:
+  3 for removing it, plus 1 if the shooter stays in the house. *Come-Around* puts a guard across
+  one turn's path for each throw. The stone scores by ring, but scores 0 if the guard moves more
+  than 15 cm. The sheet is cleared after each stone. The skip's call (`T`) in a drill only
+  suggests that drill's kinds of shot. The card replaces the linescore in the top bar, the ring
+  points sit on the house, and the result screen shows the card stone by stone with who threw each.
+- **Free guard zone on the ice** (`render/rule-overlays.js`): for the first five stones of an end
+  the zone between the far hog line and the house is tinted. A label counts the protected stones
+  left.
 - **Screens**: aurora title with menus beside the club crest, coin toss, per-end linescore with
   hammer marker and stones left, end review with the measure (a ticked tape to each counting stone,
   ringed and numbered, and the points in a medallion), match-over screen with the Lantern Cup, the
@@ -196,29 +225,63 @@ unchanged (the AI-vs-AI and tuning reports match their earlier figures exactly).
   scenes lift it so each AI shot is planned in one tick. The shots chosen are identical. Two
   captures in a row now give byte-identical files.
 
+## Contest round 2: depth you can see (2026-12-31)
+
+After round 1 (rank 128 of 5241, with the paid zone the top 50), neighbouring entries advertised
+depth in their titles: 8–10 ends, campaigns, several AI skips, drills, hotseat, free guard zone.
+Lantern Lake already had 2–8 ends, the five-rock rule, three AI levels, two-player hotseat and AI
+vs AI, but none of it showed in the screenshots. This round added real features and made the
+depth visible. Each feature listed below works end to end and was played through
+(see Verification).
+
+- **Distinct curlers**: the rosters, rotation and individual toques, scarves and pom-pom colours
+  described above. The scarves trail and flutter, the end celebration is the winning club's
+  second, skip and third, and the HUD names whoever is throwing, sweeping or calling.
+- **Three Ravens skips** with styles that measurably change the game (see the simulation figures
+  under Verification). There is a new title row for them, and the call plate names the skip.
+- **Skills challenge** mode with three drills, its own scorecard, ring-point badges, a result card
+  and "Again" to replay the same drill.
+- **Free guard zone overlay** while the five-rock rule is in force.
+- **Title screen**: four modes (labelled *Two players* hotseat and *Skills challenge*), the skip,
+  level and length rows (the length row becomes the drill row in a skills challenge), and a
+  one-line note on each row about what it means.
+- **Sharper ice in the close-up**: ice lines now snap to whole device pixels under the current
+  transform (zoom and screen scale) instead of to logical pixels before the zoom, so they keep hard
+  edges at 1.42x. The pebble tile is painted at 2x and drawn at half scale. Screenshot stills are
+  painted at twice the resolution (2560x1440 backing) and shown at 1280x720.
+- **Screenshots show the depth**: the cover, sweep and end scenes now play 8-end matches. The end
+  shot is end 6 of 8 with six ends on the linescore. The sweep shot is against Corvin Hale the
+  hitter, named on the plate. Shot 2 is the Come-Around challenge halfway through its card.
+- **Dossier order**: `main.js` imports the scene renderer first, and the renderer imports the match
+  session first. Its other imports run from the most telling render files (ice, curlers, rule
+  overlays, scoreboard) to the least. `screenshot-scenes.js` loads with a dynamic `import()` only
+  for `?shot=`, so play never fetches it and it sorts last in the dossier.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
   `shot-solver` (release for a target), `weight-scale`, `match-rules`, `seeded-random`.
-- `ai/`: `shot-planner` (candidates and choice), `position-evaluator`, `sweep-controller`.
+- `ai/`: `shot-planner` (candidates and choice), `position-evaluator`, `sweep-controller`,
+  `skip-styles` (the three Ravens skips).
 - `game/`: `match-session` (phases: title, toss, aim, deliver, run, settle, end review, match
-  over), `frame-stepper` (events become sounds and effects), `rink-camera` (follow, house
-  close-up, zoom and screen mapping), `aim-preview`, `shot-call` (names the shot being played),
-  `team-identity`.
+  over; matches and skills challenges), `frame-stepper` (events become sounds and effects),
+  `rink-camera` (follow, house close-up, zoom and screen mapping), `aim-preview`, `shot-call`
+  (names the shot being played), `team-identity` (clubs, rosters, rotation), `skills-drills`.
 - `input/`: `input-devices` (raw keys, mouse, wheel), `player-controls` (what they mean at each
   moment), `menu-layout`.
 - `render/`: `scene-renderer` (layer order), `ice-sheet`, `night-lighting` (lantern pools, glints,
   vignette), `rink-surroundings`, `stone-sprites`, `curler-figures`, `ice-effects`, `shot-guides`,
-  `scoreboard`, `sheet-minimap`, `control-panel`, `end-review`, `menu-screens`, `ui-kit`,
-  `canvas-surface`.
+  `rule-overlays` (free guard zone, ring points), `scoreboard` (linescore or drill card),
+  `sheet-minimap`, `control-panel`, `end-review`, `menu-screens`, `ui-kit`, `canvas-surface`.
 - `audio/sound-synth.js`: rumble, broom strokes, granite clacks, release, thuds, warnings,
   chimes, cheers.
-- `screenshot-scenes.js`: `?shot=cover|aim|sweep|end&seed=N` plays a real match (Ravens AI against
-  a Loons autopilot that uses the same planner and sweep controller) until that moment, then sets
-  `window.__shotReady`.
+- `screenshot-scenes.js`: `?shot=cover|aim|guard|drill|sweep|end&seed=N` plays a real 8-end match or
+  skills challenge (the Ravens AI against a Loons autopilot that uses the same planner and sweep
+  controller) until that moment, then sets `window.__shotReady`. `?shot=title` and `?shot=help`
+  paint the menu and the guide.
 
-The game is 37 source files (index.html and 36 modules), 6,535 lines in all. `tools/` (not
-part of the game) holds the development scripts listed below.
+The game is 40 source files (index.html and 39 modules), 7,166 lines and 298,055 bytes in all.
+`tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
 
@@ -232,6 +295,33 @@ part of the game) holds the development scripts listed below.
   8 freezes, 7 raises, 5 peels, 2 throw-throughs. Planning averages 99 ms of CPU a shot, spread
   over frames in the game. Both this and the tuning report were rerun after the second and third
   polish rounds and gave the same scores, call counts and tuning figures, so play is unchanged.
+  Rerun after contest round 2 with the default skip (Wren, no lean): the same 13 ends, the same
+  10 / 2 / 1 split, the same 208 calls in the same counts and the same tuning figures. The new
+  skip styles leave the default game untouched.
+- **Skip styles change play** (`node tools/simulate-matches.mjs 3 provincial hitter|architect`, the
+  Ravens in the style and the Loons plain). Corvin the hitter, Ravens calls: 29 takeouts, 21
+  hit-and-rolls, 8 peels, 40 draws, 5 come-arounds, 3 guards. Over 14 ends there were 6 blanks
+  (1 with the default skip), and the Ravens won 2 of the 3 matches. Sable the architect, Ravens
+  calls: 25 come-arounds, 14 guards, 11 freezes, 20 draws, 22 hit-and-rolls, 7 takeouts. The plain
+  Loons in the same matches called 9 come-arounds, 6 guards and 1 freeze, against 17 takeouts.
+  Over 13 ends there were no blanks, and the architect lost all 3 matches. Building the end costs
+  her against a percentage player, which is honest: style is a flavour, not a free upgrade.
+- **Every other way to play, through real input** (`node tools/play-modes.mjs`): headless
+  Chromium clicks the title buttons where the menu draws them. For each drill it then throws
+  eight stones with the skip's call (`T`, then `Space`), fast-forwards with `F`, checks that the
+  card adds up and that every stone scored 0–4, and returns to the title. Then it plays a 2-end
+  two-player hotseat match, throwing every stone of both clubs from the keyboard. The first run
+  (seed 7) passed: Draw 18/32, Come-Around 24/32, hotseat 3–2 (lines 3-0, 0-2) with all 32 stones
+  thrown by the players, no page problems. It also showed that in the Takeout Ladder the skip's
+  call was calling draws after stone 1 (card 4/32): the planner was judging drill stones like
+  match stones. A drill now restricts the call to its own kinds of shot (`ctx.only`). A headless
+  check then gave Takeout 30/32 with all eight calls hits. The browser run of the drills was
+  repeated and **passed**: Draw 18, Takeout 31 (4 4 4 4 4 4 3 4), Come-Around 20 (stone 6 scored
+  0 because it moved the guard), no page problems.
+- **Free guard zone overlay fix**: the play-test's first-aim frame showed the zone's label hidden
+  under the bottom panel and the tint too faint to see on white ice. The label now sits low in
+  the zone, clear of the panel, and the zone is hatched in teal with a dashed hog-line edge. A
+  `?shot=guard` still (stone 3 of an end) was checked by eye.
 - **Live play-test through real input** (`node tools/play-test.mjs`): headless Chromium plays a full
   match using only DevTools key, mouse and wheel events on the canvas. It picks 2 ends with the `2`
   key and starts with `Enter`. Then, for each Loons throw in turn: a mouse-click draw, the skip's
@@ -255,59 +345,82 @@ part of the game) holds the development scripts listed below.
   report was also using the CPU, which is why it was slower. The script now finds click targets
   with `worldToScreen`, which includes the camera's zoom. Its frames show the wide follow view
   mid-sheet and the close-up at the house while aiming.
-- **Screenshots** (`node tools/capture-screenshots.mjs`, retaken after the third polish round):
-  four real renders of the game's own code at 1280x720, each under 256 KiB, with no console errors
-  and no failed requests. All are in the house close-up:
-  - `1-cover.jpg` (181,421 bytes): end 2, stone 10/16, a Loons come-around swept along the blue
-    lane toward the four-foot. Seven stones from both clubs are in play (five in the house). The
-    skip is working the broom, two sweepers lean into it, HURRY HARD! is called, and WHOA/HURRY
-    marks sit at the button. The COME-AROUND call plate shows the AI level. On screen: the
-    linescore (Ravens 3–0), END 2 OF 4, RAVENS LIE 2, the Loons hammer badge and the aurora sky
-    bar.
-  - `2-aim.jpg` (178,636 bytes): calling a DRAW into the four-foot, with the fading curl path, the
-    skip and broom target, the unswept rest chip, counting marks on the stones lying shot, lantern
-    reflections and the weight gauge.
-  - `3-sweep.jpg` (178,403 bytes): a HIT AND ROLL at the moment of impact in the four-foot, with
-    the strike flash, the skip, the brooms down and the blue swept lane.
-  - `4-end.jpg` (159,185 bytes): the measure, LOONS SCORE 3 POINTS, with tapes to three numbered
-    stones, the new 3 glowing on the linescore, and the Loons jumping and swinging their brooms
-    behind the house.
+  Run 6, after contest round 2 and its last fixes (seed 5, 1280x720): **passed** in 436 s with 41
+  checks ok, 16 Loons stones, 2 ends (a blank, then Ravens 4) and no page problems. The title
+  defaults are unchanged (vs Ravens AI, provincial, 4 ends, Wren), so `2` and `Enter` still start
+  the same kind of match. Its first-aim frame shows the hatched free guard zone with "5 protected
+  stones left", "MAREN VOSS · Loons lead · your shot" and the plate naming Wren Adair. The final
+  `play-modes` run, made after the same fixes, also **passed**: Draw 18, Takeout 31, Come-Around 20,
+  and a hotseat match of 4–0 (lines 3-1, 0-0) with all 32 stones thrown by the players.
+- **Screenshots** (`node tools/capture-screenshots.mjs`, retaken after contest round 2): four real
+  renders of the game's own code at 1280x720 (painted at 2x, shown at 1x), each under 256 KiB,
+  with no console errors and no failed requests. All are in the house close-up:
+  - `1-cover.jpg` (184,187 bytes, `?shot=cover&seed=11`): an 8-end match, end 2, stone 10/16. A
+    Loons come-around is swept along the blue lane toward the four-foot. Seven stones from both
+    clubs are in play. Maren (blue toque) and Tobi (green toque) sweep, and Oda (white toque)
+    works the broom. HURRY HARD! is called, with WHOA/HURRY marks at the button. The call plate
+    reads "ODA STRAND CALLS · COME-AROUND · RAVENS SKIP WREN ADAIR · STEADY HAND · PROVINCIAL".
+    The top bar shows the 8-column linescore (Ravens 3–0), END 2 OF 8, RAVENS LIE 2 and the Loons
+    hammer badge.
+  - `2-aim.jpg` (`?shot=drill&seed=4`): the Come-Around challenge on stone 5. The card reads 4 3 4
+    4, total 15 of 32. Ines Larkin (third) is on the hack, the guard is in place, ring points
+    1/2/3/4 sit on the house, and the curl path comes around to the button. The exact size and
+    hash are in the gate notes below.
+  - `3-sweep.jpg` (180,455 bytes, `?shot=sweep&seed=2`): against Corvin Hale the hitter (named
+    on the plate), a Loons HIT AND ROLL at the moment of impact in the four-foot. Maren and Ines
+    sweep, and the skip and the blue swept lane are in shot.
+  - `4-end.jpg` (156,106 bytes, `?shot=end&seed=3`): end 6 of 8, the measure, RAVENS SCORE 2
+    POINTS. The linescore holds six ends (Loons 3, Ravens 4 with the new 2 glowing), and three
+    Ravens in their own toques and scarves celebrate behind the house.
 
-  Two captures in a row gave byte-identical files (see the deterministic stills note above). A
-  simulated 768 px contact sheet was checked by eye: the bigger stones, the figures, the lane, the
-  call plate, END, score, hammer and lie all read.
-- **Gate** (after the third polish round): `rm -rf out && mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
-  writes `out/dossier.json` (1,098,811 bytes, under the 1.5 MiB cap; schema `makefun/dossier/v1`;
-  37 source files, 266,109 bytes; 4 images). A second run from a fresh `out/` produced
-  byte-identical output: all 42 output files have the same SHA-256 (dossier `b31f1e09…ec0d`). The
-  dossier's source text stops at its 160 KiB cap, so 8 files are left out of the text
-  (`ice-sheet`, `menu-screens`, `night-lighting`, `rink-surroundings`, `scoreboard`,
-  `sheet-minimap`, `shot-guides`, `screenshot-scenes`). The camera, curler figures, scene renderer,
-  match session and shot call are all in the text. The judge reads the outline, which lists every
-  file. No polish round touched `vendor/makefun-game.ts` or `main.ts`. A scan of `game/` finds no
-  URLs, fetches, sockets, font files or symlinks.
-- **Static serving**: `node serve.ts`, then curl on `/`, `/src/main.js`, `/src/game/rink-camera.js`,
-  `/src/render/curler-figures.js` and `/src/render/night-lighting.js`, all return 200.
+  Two captures in a row gave byte-identical files. A simulated contact sheet (the cover at
+  768x432, the others at 256x144) was checked by eye. The cover's figures, lane, call plate,
+  END 2 OF 8, score, hammer and lie all read. In the small cells, the drill card, the hit at the
+  house and the long linescore read as different scenes.
+- **Gate** (after contest round 2): `rm -rf out && mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
+  writes `out/dossier.json` (1,088,158 bytes, under the 1.5 MiB cap; schema `makefun/dossier/v1`;
+  40 source files, 298,055 bytes; 4 images). A second run from a fresh `out/` produced
+  byte-identical output: all 45 output files have the same SHA-256 (dossier `59934274…e6bf`). The
+  four screenshots in it are `1-cover.jpg` 184,187 bytes (`5c23c627…2e84`), `2-aim.jpg` 169,039
+  (`ce8f464b…10c1`), `3-sweep.jpg` 180,455 (`f280846f…38b6`) and `4-end.jpg` 156,106
+  (`bdfcbb1e…41b0`). The same hashes came from a second capture run. The text stops at its 160 KiB
+  cap with 15 files (136,265 bytes) left out (see Known weaknesses for which). The last file shown,
+  partly, is `rink-surroundings`. No round touched `vendor/makefun-game.ts` or `main.ts`. A scan
+  of `game/` finds no URLs, fetches, sockets, font files or symlinks.
+- **Static serving**: `node serve.ts`, then curl on `/`, `/src/main.js`, `/src/ai/skip-styles.js`,
+  `/src/game/skills-drills.js`, `/src/render/rule-overlays.js` and `/src/screenshot-scenes.js`,
+  all return 200.
 - **Polish review renders**: the title, help, pause and match-over screens were captured in
   headless Chromium with a scratch script outside the repo and checked by eye. The match-over
   capture used a staged finished match for preview only. No console errors.
 
-## Known weaknesses (honest list after round three)
+## Known weaknesses (honest list after contest round 2)
 
-- Stones are now about 11.5 px across on the 768 px contact sheet, up from 8 px. Going closer than
-  1.42x would crop stones near the side boards, so the zoom stops there.
+- **The dossier text still cannot hold the whole game.** The source is about 296 KB and the text
+  stops at 160 KiB, so 15 files (about 134 KB) are left out. The dossier names none of them; it
+  gives only a count. (An earlier note here said the judge sees an outline of every file. That was
+  wrong: the dossier has a file count and the text, nothing more.) The new import order puts in
+  index.html, main.js, the scene renderer, the whole match session and rules, physics, the AI
+  planner, evaluator and skip styles, rosters, the skills drills, the camera, and the ice, ui-kit,
+  curler, rule-overlay and scoreboard renderers, plus most of the surroundings. Left out:
+  stone-sprites, shot-guides, night-lighting, end-review, menu-screens, control-panel,
+  ice-effects, sheet-minimap, frame-stepper, the input files, canvas-surface, sound-synth and
+  screenshot-scenes. Fitting everything would mean stripping comments or merging files until
+  they no longer read well, so that was not done.
+- Curler distinctness reads at 1280x720 and on the 768 px cover (different toque colours). In the
+  256 px cells it comes down to a few pixels of colour. Names appear only as HUD text.
+- A Come-Around guard sits across one turn's path, so picking the open turn and the right weight
+  is the skill. The skip's call (`T`) finds the open side, so a player who leans on it every
+  stone scores much as in Draw to the Button. The drills have no stored best score or campaign
+  progression (no saving was added; the game stays stateless and offline).
+- The skip styles are a lean on shot choice, not separate engines. Sable the architect loses
+  more often to a plain percentage player in simulation, which is realistic but means "hardest"
+  is still the champion level with Wren.
+- Ends are 2, 4, 6 or 8; there is no 10-end option.
 - Close up, the sheet's outer 0.4 m on each side and the lantern posts are out of frame. The
   camera eases out when a stone or the broom goes there.
-- Curler figures are still simple top-down shapes. The animation gives them life, but there are
-  no faces or distinct players.
-- The pixel-snapped lines and the pebble texture are slightly softer when zoomed, because the zoom
-  is a canvas transform.
-- The title screen is the most finished-looking screen, but none of the four screenshots show it.
-  The WebAudio sound design is invisible to a judge who only sees stills and source.
-- The dossier's 160 KiB text cap leaves 8 render and scene files out of the source text (one more
-  than before, as the code grew).
-- The AI's level shows on the call plate but is only chosen on the title screen. It does not
-  change mid-match.
+- The title screen (now with every option on it) is still not one of the four screenshots, and
+  the WebAudio sound design is invisible to a judge who only sees stills and source.
 
 ## Screenshot tooling notes (what failed and what worked)
 

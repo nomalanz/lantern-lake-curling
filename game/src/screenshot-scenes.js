@@ -1,13 +1,16 @@
-// The screenshot scenes behind ?shot=: each plays a real match forward with the game's own rules
-// and physics, the Ravens AI on one side and an autopilot calling the Loons' shots with the same
-// planner (and sweeping with the same sweep controller), until the moment the scene wants:
+// The screenshot scenes behind ?shot=: each plays a real match (eight ends) or skills challenge
+// forward with the game's own rules and physics, the Ravens AI on one side and an autopilot
+// calling the Loons' shots with the same planner (and sweeping with the same sweep controller),
+// until the moment the scene wants:
 //   cover - a crowded house late in an end, a Loons draw swept hard right into it
 //   aim   - the Loons calling a shot: the skip's call and its curling path on the ice
-//   sweep - a Loons takeout under the brooms, at the instant it strikes a Ravens stone
+//   guard - an early stone of an end, the free guard zone marked on the ice
+//   drill - the Come-Around challenge half played: the card, the ring points, the next call
+//   sweep - a Loons takeout under the brooms against Corvin Hale (the hitter), as it strikes
 //   end   - the measure at the end of an end, the score being announced
 // The autopilot asks its skip for every call (as a player pressing T would), so the call plate
 // names the shot being played.
-import { AI_LEVELS, broomForShot, buildThrowContext, isHitShot, planShot } from './ai/shot-planner.js';
+import { AI_LEVELS, broomForShot, isHitShot, planShot } from './ai/shot-planner.js';
 import { decideSweep } from './ai/sweep-controller.js';
 import { nextStoneFor } from './core/match-rules.js';
 import { RELEASE_POINT, SHEET, STONE_RADIUS, isInHouse } from './core/sheet-geometry.js';
@@ -15,7 +18,10 @@ import { createSeededRandom } from './core/seeded-random.js';
 import { releaseVelocity, solveDraw } from './core/shot-solver.js';
 import { traceSoloPath } from './core/stone-physics.js';
 import { weightForSpeed } from './core/weight-scale.js';
-import { PHASE, currentAim, isHumanTurn, startMatch, thrower } from './game/match-session.js';
+import { PHASE, currentAim, isHumanTurn, startMatch, throwContext, thrower } from './game/match-session.js';
+
+/** The match every scene plays unless it says otherwise. */
+const MATCH = { mode: 'cpu', level: 'provincial', ends: 8, skip: 'steady' };
 
 const TICK = 1 / 30;
 const MAX_TICKS = 60000;
@@ -56,7 +62,18 @@ const SCENES = {
     stopInAim: true,
     openDraw: true,
   },
+  guard: {
+    // Early in an end, while the five-rock rule protects the guards.
+    target: (s) => s.match.throwIndex >= 2 && s.match.stones.some((stone) => stone.inPlay),
+    stopInAim: true,
+  },
+  drill: {
+    start: { mode: 'skills', drill: 'comeAround' },
+    target: (s) => s.drill.scores.length >= 4 && s.drill.scores.filter((points) => points > 0).length >= 2,
+    stopInAim: true,
+  },
   sweep: {
+    start: { ...MATCH, skip: 'hitter' },
     target: (s) => s.match.throwIndex >= 5 && busyHouse(s, 4),
     // Only a throw the skip calls as a hit into the house.
     planFits: (plan) => isHitShot(plan) && plan.kind !== 'peel',
@@ -116,7 +133,7 @@ function pathIsBlocked(state, plan) {
 function pilotPlan(state, random, scene, isTarget) {
   const team = thrower(state);
   const stone = nextStoneFor(state.match, team);
-  let plan = planShot(state.match.stones, stone.id, buildThrowContext(state.match, team), AI_LEVELS.champion, random);
+  let plan = planShot(state.match.stones, stone.id, throwContext(state, team), AI_LEVELS.champion, random);
   if (isTarget && scene.openDraw && (!DRAW_KINDS.has(plan.kind) || pathIsBlocked(state, plan))) plan = openDraw(state, plan.spin) ?? plan;
   if (isTarget && scene.light) plan = { ...plan, deliverSpeed: plan.deliverSpeed * scene.light };
   return plan;
@@ -127,8 +144,14 @@ function pilotPlan(state, random, scene, isTarget) {
  * clock to paint at and whether the moment was found.
  */
 export function stageScene(name, state, step) {
+  if (name === 'title' || name === 'help') {
+    // The title menu itself, set up for an eight-end match against the hitter (or the guide over it).
+    Object.assign(state.menu, { ...MATCH, skip: 'hitter' });
+    state.helpOpen = name === 'help';
+    return { time: 4, reached: true };
+  }
   const scene = SCENES[name] ?? SCENES.cover;
-  startMatch(state, { mode: 'cpu', level: 'provincial', ends: 4 });
+  startMatch(state, scene.start ?? MATCH);
   // Plan each AI shot within one tick, so when it throws (and so every animation's clock) never
   // depends on how fast this machine is. The shots chosen are the same either way.
   state.planBudgetMs = Infinity;

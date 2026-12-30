@@ -1,7 +1,8 @@
 // One sitting at Lantern Lake: the title menu, the coin toss for the hammer, and every throw of
 // the match in phases (the skip calls the shot, the thrower slides out and releases, the stone
 // runs while the sweepers work, everything settles and the rules are applied), the scoring of
-// each end and the result. Humans steer through intents; the AI skip plans across frames.
+// each end and the result. A skills challenge runs through the same phases, one shooter and a
+// card of eight scored stones. Humans steer through intents; the AI skip plans across frames.
 import { SHEET, RELEASE_POINT } from '../core/sheet-geometry.js';
 import { anyStoneMoving, stepStones } from '../core/stone-physics.js';
 import * as rules from '../core/match-rules.js';
@@ -9,10 +10,12 @@ import { releaseVelocity } from '../core/shot-solver.js';
 import { speedForWeight, weightForSpeed, weightForStopX } from '../core/weight-scale.js';
 import { createSeededRandom } from '../core/seeded-random.js';
 import { AI_LEVELS, beginShotPlan, broomForShot, buildThrowContext } from '../ai/shot-planner.js';
+import { DEFAULT_STYLE, SKIP_STYLES, styledLevel } from '../ai/skip-styles.js';
 import { decideSweep, forecastStone } from '../ai/sweep-controller.js';
 import { aimAngle, aimKey, computeAimPreview } from './aim-preview.js';
 import { nameShotCall } from './shot-call.js';
-import { TEAMS } from './team-identity.js';
+import { DRILLS, DRILL_STONES, createDrill, scoreDrillStone, setUpDrillStone } from './skills-drills.js';
+import { TEAMS, crewForStone } from './team-identity.js';
 
 export const PHASE = Object.freeze({
   TITLE: 'title',
@@ -54,9 +57,12 @@ export function createSession(seed) {
     phase: PHASE.TITLE,
     phaseTime: 0,
     clock: 0,
-    menu: { mode: 'cpu', level: 'provincial', ends: 4 },
+    menu: { mode: 'cpu', level: 'provincial', ends: 4, skip: DEFAULT_STYLE, drill: 'draw' },
     mode: 'cpu',
     levelKey: 'provincial',
+    /** The Ravens' skip (a key of SKIP_STYLES) and, in a skills challenge, its scorecard. */
+    skipKey: DEFAULT_STYLE,
+    drill: null,
     humans: [true, false],
     match: null,
     aim: [defaultAim(0), defaultAim(1)],
@@ -116,21 +122,60 @@ export function isHumanTurn(state) {
   return state.match !== null && state.humans[thrower(state)];
 }
 
-/** Start a match from the menu's choices: 'cpu' (Loons vs the Ravens AI), 'duo' (two players) or 'demo' (AI vs AI). */
-export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4 } = {}) {
+/**
+ * Start from the menu's choices. `mode`: 'cpu' (Loons vs the Ravens AI), 'duo' (two players on
+ * one keyboard), 'demo' (AI vs AI) or 'skills' (a challenge card, `drill` a key of DRILLS);
+ * `skip` picks the Ravens' skip (a key of SKIP_STYLES).
+ */
+export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4, skip = DEFAULT_STYLE, drill = 'draw' } = {}) {
   state.mode = mode;
   state.levelKey = level;
-  state.humans = mode === 'cpu' ? [true, false] : mode === 'duo' ? [true, true] : [false, false];
-  const tossWinner = state.random.next() < 0.5 ? 0 : 1;
-  state.match = rules.createMatch({ endsPlanned: ends, firstHammer: tossWinner });
+  state.skipKey = SKIP_STYLES[skip] ? skip : DEFAULT_STYLE;
+  state.humans = mode === 'cpu' || mode === 'skills' ? [true, false] : mode === 'duo' ? [true, true] : [false, false];
   state.aim = [defaultAim(0), defaultAim(1)];
   state.endTrails = [];
   state.lie = null;
   state.endResult = null;
   resetThrowState(state);
   enterPhase(state, PHASE.TOSS);
-  showNotice(state, 'COIN TOSS', `${TEAMS[tossWinner].name} win the toss and take the hammer`, 'gold', TOSS_PAUSE);
+  if (mode === 'skills') {
+    // One shooter (the Loons throw every stone) and a card of eight.
+    state.drill = createDrill(DRILLS[drill] ? drill : 'draw');
+    state.match = rules.createMatch({ endsPlanned: 1, firstHammer: 1 });
+    setUpDrillStone(state.drill, state.match.stones, 0);
+    showNotice(state, 'SKILLS CHALLENGE', `${DRILLS[state.drill.key].name}: ${DRILLS[state.drill.key].blurb}`, 'gold', TOSS_PAUSE);
+  } else {
+    state.drill = null;
+    const tossWinner = state.random.next() < 0.5 ? 0 : 1;
+    state.match = rules.createMatch({ endsPlanned: ends, firstHammer: tossWinner });
+    showNotice(state, 'COIN TOSS', `${TEAMS[tossWinner].name} win the toss and take the hammer`, 'gold', TOSS_PAUSE);
+  }
   state.events.push({ type: 'toss' });
+}
+
+/** The Ravens' skip when the AI leads them, or null for the club's own skip (two players). */
+export function ravensSkip(state) {
+  return state.mode === 'cpu' || state.mode === 'demo' ? SKIP_STYLES[state.skipKey] : null;
+}
+
+/** Who throws `stone`, who holds the broom and who sweeps, by the rotation (see crewForStone). */
+export function crewFor(state, stone) {
+  return crewForStone(stone.team, stone.number, stone.team === 1 ? ravensSkip(state) : null);
+}
+
+/**
+ * What the planner weighs for `team`'s throw. A drill stone is played as a last stone with guards
+ * still protected (so knocking the guard away scores badly), and only the drill's kinds of shot.
+ */
+export function throwContext(state, team) {
+  if (!state.drill) return buildThrowContext(state.match, team);
+  const only = DRILLS[state.drill.key].kinds;
+  return { team, hammerTeam: 1, teamHasHammer: false, throwIndex: rules.PROTECTED_THROWS - 1, throwsLeftAfter: 0, deciding: false, scoreDiff: 0, only };
+}
+
+/** The planner's level for an AI team: the Ravens play in their skip's style. */
+function aiLevel(state, team) {
+  return styledLevel(AI_LEVELS[state.levelKey], team === 1 ? state.skipKey : DEFAULT_STYLE);
 }
 
 export function returnToTitle(state) {
@@ -176,7 +221,7 @@ export function requestHint(state) {
   if (state.phase !== PHASE.AIM || !isHumanTurn(state) || state.hintJob) return;
   const team = thrower(state);
   const stone = rules.nextStoneFor(state.match, team);
-  state.hintJob = beginShotPlan(state.match.stones, stone.id, buildThrowContext(state.match, team), AI_LEVELS.champion, createSeededRandom(state.seed + state.match.throwIndex * 31 + state.match.endNumber * 977));
+  state.hintJob = beginShotPlan(state.match.stones, stone.id, throwContext(state, team), AI_LEVELS.champion, createSeededRandom(state.seed + state.match.throwIndex * 31 + state.match.endNumber * 977));
 }
 
 function applyPlanToAim(aim, plan) {
@@ -205,7 +250,7 @@ function updateAim(state, intents) {
   }
   if (!state.plan && !state.planJob) {
     const stone = rules.nextStoneFor(state.match, team);
-    state.planJob = beginShotPlan(state.match.stones, stone.id, buildThrowContext(state.match, team), AI_LEVELS[state.levelKey], state.random);
+    state.planJob = beginShotPlan(state.match.stones, stone.id, throwContext(state, team), aiLevel(state, team), state.random);
   }
   if (state.planJob) {
     const plan = state.planJob.advance(state.planBudgetMs);
@@ -355,9 +400,15 @@ export function describeLie(stones) {
 function settleThrow(state) {
   const match = state.match;
   const stone = state.active;
-  const violation = rules.judgeDelivery(match.stones, stone, state.before, match.throwIndex);
+  // A drill's set pieces are there to be hit: the five-rock rule does not guard them.
+  const ruleIndex = state.drill ? rules.PROTECTED_THROWS : match.throwIndex;
+  const violation = rules.judgeDelivery(match.stones, stone, state.before, ruleIndex);
   if (violation === 'hog') showNotice(state, 'HOG LINE', 'The stone did not clear the far hog line and is removed', 'warn');
   if (violation === 'guard zone') showNotice(state, 'FREE GUARD ZONE', 'Five-rock rule: the guard goes back, the delivered stone is removed', 'warn', 3.2);
+  if (state.drill) {
+    const result = scoreDrillStone(state.drill, match.stones, stone);
+    if (!violation) showNotice(state, result.points > 0 ? `+${result.points}` : 'NO SCORE', result.text, result.points > 0 ? 'gold' : 'quiet', 2);
+  }
   state.endTrails.push({ team: stone.team, points: state.trail });
   state.lie = describeLie(match.stones);
   state.sweepGuide = null;
@@ -367,8 +418,30 @@ function settleThrow(state) {
   state.events.push({ type: 'settle', violation });
 }
 
+/** The next stone of a skills challenge, or the final card after the eighth. */
+function advanceDrill(state) {
+  const match = state.match;
+  // The Loons throw every stone: step past the Ravens' turns.
+  match.throwIndex += 2;
+  resetThrowState(state);
+  state.endTrails = [];
+  if (state.drill.scores.length >= DRILL_STONES) {
+    match.finished = true;
+    match.winner = 0;
+    enterPhase(state, PHASE.MATCH_OVER);
+    state.events.push({ type: 'match-over', winner: 0 });
+    return;
+  }
+  setUpDrillStone(state.drill, match.stones, state.drill.scores.length);
+  enterPhase(state, PHASE.AIM);
+}
+
 function advanceThrow(state) {
   const match = state.match;
+  if (state.drill) {
+    advanceDrill(state);
+    return;
+  }
   match.throwIndex += 1;
   resetThrowState(state);
   if (rules.isEndComplete(match)) {

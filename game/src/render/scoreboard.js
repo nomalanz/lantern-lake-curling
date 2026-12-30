@@ -4,7 +4,8 @@
 // type, the stone being played, who lies shot right now, a hammer badge in the holder's colours,
 // and each team's stones still in the rack.
 import { isEndComplete, stonesLeft, throwsPerEnd } from '../core/match-rules.js';
-import { describeLie } from '../game/match-session.js';
+import { PHASE, crewFor, describeLie } from '../game/match-session.js';
+import { DRILLS, DRILL_MAX } from '../game/skills-drills.js';
 import { TEAMS, RINK } from '../game/team-identity.js';
 import { drawAuroraSky } from './rink-surroundings.js';
 import { drawStoneIcon } from './stone-sprites.js';
@@ -86,6 +87,79 @@ export function drawLinescore(ctx, match, x, y, { liveEnd = true, scale = 1, pen
   const header = 22 * scale;
   const width = linescoreWidth(match, scale);
   const height = header + row * 2 + 10 * scale;
+  woodBoard(ctx, x, y, width, height, scale);
+  ctx.save();
+
+  const left = x + 6 * scale;
+  const endsX = left + nameWidth + hammerWidth;
+  const totalX = endsX + col * columns;
+  const headerY = y + 16 * scale;
+  haloText(ctx, RINK.name, left + 10 * scale, headerY, { size: 11 * scale, color: '#f0d28a', family: FONT.sans, haloWidth: 0, spacing: 2 * scale });
+  drawHammerIcon(ctx, left + nameWidth + hammerWidth / 2, headerY - 4 * scale, 10 * scale, '#e8c77d');
+  const playing = match.finished ? -1 : match.endNumber - 1;
+  for (let e = 0; e < columns; e += 1) {
+    const cx = endsX + col * e + col / 2;
+    if (liveEnd && e === playing) liveColumn(ctx, endsX + col * e, y, col, height, scale);
+    else if (e > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(endsX + col * e, y + header, 1, row * 2 + 2 * scale);
+    }
+    haloText(ctx, e >= match.endsPlanned ? 'X' : String(e + 1), cx, headerY, { size: 12 * scale, color: e >= match.endsPlanned ? '#ff9b8a' : '#f0d28a', align: 'center', haloWidth: 0 });
+  }
+  totalsCell(ctx, totalX, y, totalWidth, height, scale);
+
+  for (let team = 0; team < 2; team += 1) {
+    const top = y + header + row * team + 2 * scale;
+    const mid = top + row / 2;
+    ctx.fillStyle = team === 0 ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.16)';
+    ctx.fillRect(left, top + 1 * scale, totalX - left, row - 2 * scale);
+    drawStoneIcon(ctx, left + 14 * scale, mid, 9 * scale, team);
+    haloText(ctx, TEAMS[team].name.toUpperCase(), left + 30 * scale, mid + 6.5 * scale, { size: 18 * scale, weight: '800', color: TEAMS[team].text, haloWidth: 0, spacing: 0.5 * scale });
+    if (!match.finished && match.hammer === team) drawHammerIcon(ctx, left + nameWidth + hammerWidth / 2, mid + 2 * scale, 17 * scale);
+    const popping = popAge !== null && pending && pending.team === team && pending.points > 0;
+    const grow = popping ? popScale(popAge) : 1;
+    for (let e = 0; e < columns; e += 1) {
+      const cx = endsX + col * e + col / 2;
+      let points = match.linescore[team][e];
+      const fresh = points === undefined && pending && e === playing;
+      if (fresh) points = pending.team === team ? pending.points : 0;
+      if (points === undefined) continue;
+      if (fresh && popping) glowCell(ctx, endsX + col * e + 3 * scale, top + 2 * scale, col - 6 * scale, row - 4 * scale, team, popAge, scale);
+      drawScoreText(ctx, String(points), cx, mid + 7 * scale, 20 * scale, points > 0 ? '#ffffff' : 'rgba(255,255,255,0.3)', fresh ? grow : 1);
+    }
+    const total = match.totals[team] + (pending && pending.team === team ? pending.points : 0);
+    if (popping) glowCell(ctx, totalX + 8 * scale, top + 2 * scale, totalWidth - 14 * scale, row - 4 * scale, team, popAge, scale);
+    drawScoreText(ctx, String(total), totalX + totalWidth / 2 + 1 * scale, mid + 9 * scale, 25 * scale, '#fff4d6', grow);
+  }
+  ctx.restore();
+  return width;
+}
+
+/** The highlighted column of the end (or stone) in play. */
+function liveColumn(ctx, x, y, col, height, scale) {
+  const live = ctx.createLinearGradient(0, y + 4 * scale, 0, y + height - 4 * scale);
+  live.addColorStop(0, 'rgba(246,196,83,0.34)');
+  live.addColorStop(1, 'rgba(246,196,83,0.14)');
+  ctx.fillStyle = live;
+  ctx.beginPath();
+  ctx.roundRect(x + 1.5, y + 4 * scale, col - 3, height - 8 * scale, 4 * scale);
+  ctx.fill();
+}
+
+/** The totals cell: inset and rimmed in brass, headed TOTAL. */
+function totalsCell(ctx, totalX, y, totalWidth, height, scale) {
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  ctx.roundRect(totalX + 4 * scale, y + 4 * scale, totalWidth - 6 * scale, height - 8 * scale, 6 * scale);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(201,164,90,0.7)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  haloText(ctx, 'TOTAL', totalX + totalWidth / 2 + 1 * scale, y + 16 * scale, { size: 10 * scale, color: '#f0d28a', align: 'center', haloWidth: 0, spacing: 1 * scale });
+}
+
+/** The club's wooden board: a dark varnished plank with grain, a brass rim and rivets at the corners. */
+function woodBoard(ctx, x, y, width, height, scale) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 12 * scale;
@@ -128,65 +202,46 @@ export function drawLinescore(ctx, match, x, y, { liveEnd = true, scale = 1, pen
   ]) {
     rivet(ctx, rx, ry, 2.2 * scale);
   }
-
-  const left = x + 6 * scale;
-  const endsX = left + nameWidth + hammerWidth;
-  const totalX = endsX + col * columns;
-  const headerY = y + 16 * scale;
-  haloText(ctx, RINK.name, left + 10 * scale, headerY, { size: 11 * scale, color: '#f0d28a', family: FONT.sans, haloWidth: 0, spacing: 2 * scale });
-  drawHammerIcon(ctx, left + nameWidth + hammerWidth / 2, headerY - 4 * scale, 10 * scale, '#e8c77d');
-  const playing = match.finished ? -1 : match.endNumber - 1;
-  for (let e = 0; e < columns; e += 1) {
-    const cx = endsX + col * e + col / 2;
-    if (liveEnd && e === playing) {
-      const live = ctx.createLinearGradient(0, y + 4 * scale, 0, y + height - 4 * scale);
-      live.addColorStop(0, 'rgba(246,196,83,0.34)');
-      live.addColorStop(1, 'rgba(246,196,83,0.14)');
-      ctx.fillStyle = live;
-      ctx.beginPath();
-      ctx.roundRect(endsX + col * e + 1.5, y + 4 * scale, col - 3, height - 8 * scale, 4 * scale);
-      ctx.fill();
-    } else if (e > 0) {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(endsX + col * e, y + header, 1, row * 2 + 2 * scale);
-    }
-    haloText(ctx, e >= match.endsPlanned ? 'X' : String(e + 1), cx, headerY, { size: 12 * scale, color: e >= match.endsPlanned ? '#ff9b8a' : '#f0d28a', align: 'center', haloWidth: 0 });
-  }
-  // The totals cell: inset and rimmed in brass.
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
-  ctx.beginPath();
-  ctx.roundRect(totalX + 4 * scale, y + 4 * scale, totalWidth - 6 * scale, height - 8 * scale, 6 * scale);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(201,164,90,0.7)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  haloText(ctx, 'TOTAL', totalX + totalWidth / 2 + 1 * scale, headerY, { size: 10 * scale, color: '#f0d28a', align: 'center', haloWidth: 0, spacing: 1 * scale });
-
-  for (let team = 0; team < 2; team += 1) {
-    const top = y + header + row * team + 2 * scale;
-    const mid = top + row / 2;
-    ctx.fillStyle = team === 0 ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.16)';
-    ctx.fillRect(left, top + 1 * scale, totalX - left, row - 2 * scale);
-    drawStoneIcon(ctx, left + 14 * scale, mid, 9 * scale, team);
-    haloText(ctx, TEAMS[team].name.toUpperCase(), left + 30 * scale, mid + 6.5 * scale, { size: 18 * scale, weight: '800', color: TEAMS[team].text, haloWidth: 0, spacing: 0.5 * scale });
-    if (!match.finished && match.hammer === team) drawHammerIcon(ctx, left + nameWidth + hammerWidth / 2, mid + 2 * scale, 17 * scale);
-    const popping = popAge !== null && pending && pending.team === team && pending.points > 0;
-    const grow = popping ? popScale(popAge) : 1;
-    for (let e = 0; e < columns; e += 1) {
-      const cx = endsX + col * e + col / 2;
-      let points = match.linescore[team][e];
-      const fresh = points === undefined && pending && e === playing;
-      if (fresh) points = pending.team === team ? pending.points : 0;
-      if (points === undefined) continue;
-      if (fresh && popping) glowCell(ctx, endsX + col * e + 3 * scale, top + 2 * scale, col - 6 * scale, row - 4 * scale, team, popAge, scale);
-      drawScoreText(ctx, String(points), cx, mid + 7 * scale, 20 * scale, points > 0 ? '#ffffff' : 'rgba(255,255,255,0.3)', fresh ? grow : 1);
-    }
-    const total = match.totals[team] + (pending && pending.team === team ? pending.points : 0);
-    if (popping) glowCell(ctx, totalX + 8 * scale, top + 2 * scale, totalWidth - 14 * scale, row - 4 * scale, team, popAge, scale);
-    drawScoreText(ctx, String(total), totalX + totalWidth / 2 + 1 * scale, mid + 9 * scale, 25 * scale, '#fff4d6', grow);
-  }
   ctx.restore();
-  return width;
+}
+
+/**
+ * The skills challenge card in place of the linescore: a cell per stone (the one in play lit, a
+ * freshly scored one glowing), and the running total out of 32.
+ */
+function drawDrillCard(ctx, state, x, y) {
+  const drill = state.drill;
+  const cells = 8;
+  const col = 38;
+  const nameWidth = 176;
+  const totalWidth = 74;
+  const width = nameWidth + col * cells + totalWidth + 12;
+  const height = 22 + 60 + 10;
+  woodBoard(ctx, x, y, width, height, 1);
+  const left = x + 6;
+  const cellsX = left + nameWidth;
+  const totalX = cellsX + col * cells;
+  const playing = state.phase === PHASE.SETTLE ? drill.scores.length - 1 : drill.scores.length;
+  haloText(ctx, 'SKILLS CHALLENGE', left + 10, y + 16, { size: 11, color: '#f0d28a', haloWidth: 0, spacing: 2 });
+  haloText(ctx, DRILLS[drill.key].short.toUpperCase(), left + 10, y + 50, { size: 20, weight: '800', color: TEAMS[0].text, haloWidth: 0, spacing: 0.5 });
+  haloText(ctx, 'stone by stone', left + 10, y + 72, { size: 12, weight: 'normal', color: '#c8a85a', haloWidth: 0 });
+  for (let i = 0; i < cells; i += 1) {
+    const cx = cellsX + col * i + col / 2;
+    if (i === playing && state.phase !== PHASE.MATCH_OVER) liveColumn(ctx, cellsX + col * i, y, col, height, 1);
+    else if (i > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(cellsX + col * i, y + 22, 1, 62);
+    }
+    haloText(ctx, String(i + 1), cx, y + 16, { size: 12, color: '#f0d28a', align: 'center', haloWidth: 0 });
+    const points = drill.scores[i];
+    if (points === undefined) continue;
+    const fresh = i === drill.scores.length - 1 && state.phase === PHASE.SETTLE;
+    if (fresh && points > 0) glowCell(ctx, cellsX + col * i + 3, y + 30, col - 6, 46, 0, state.phaseTime, 1);
+    drawScoreText(ctx, String(points), cx, y + 62, 26, points > 0 ? '#ffffff' : 'rgba(255,255,255,0.3)', fresh ? popScale(state.phaseTime) : 1);
+  }
+  totalsCell(ctx, totalX, y, totalWidth, height, 1);
+  drawScoreText(ctx, String(drill.total), totalX + totalWidth / 2 + 1, y + 60, 30, '#fff4d6', 1);
+  haloText(ctx, `of ${DRILL_MAX}`, totalX + totalWidth / 2 + 1, y + 80, { size: 11, color: '#c8a85a', align: 'center', haloWidth: 0 });
 }
 
 function drawRack(ctx, match, team, x, y) {
@@ -228,6 +283,24 @@ export function drawScoreboard(ctx, state, time = 0) {
   const match = state.match;
   glassPanel(ctx, 0, 0, 1280, 112, 'bottom');
   drawAuroraSky(ctx, 0, 0, 1280, 106, time);
+  if (state.drill) {
+    drawDrillCard(ctx, state, BOARD.x, BOARD.y);
+    const played = state.drill.scores.length;
+    const n = Math.min(8, played + (state.phase === PHASE.SETTLE || state.phase === PHASE.MATCH_OVER ? 0 : 1));
+    const label = state.phase === PHASE.MATCH_OVER ? 'CARD COMPLETE' : `STONE ${n}`;
+    haloText(ctx, label, INFO_X, 40, { size: 30, weight: '800', color: UI.gold, spacing: 1 });
+    let cursor = INFO_X + textWidth(ctx, label, 30, '800', 1) + 7;
+    if (state.phase !== PHASE.MATCH_OVER) {
+      haloText(ctx, 'OF 8', cursor, 40, { size: 15, weight: 'bold', color: '#c8a85a', spacing: 1 });
+      cursor += textWidth(ctx, 'OF 8', 15, 'bold', 1) + 14;
+      const stone = match.stones.filter((s) => s.team === 0)[n - 1];
+      const crew = crewFor(state, stone);
+      pill(ctx, `${crew.thrower.name.toUpperCase()} · ${crew.position.toUpperCase()}`, cursor, 30, { size: 14, weight: '800', color: TEAMS[0].text, fill: `${TEAMS[0].handleDark}e0`, border: TEAMS[0].handle, align: 'left', spacing: 1, height: 26 });
+    }
+    drawRack(ctx, match, 0, INFO_X, 67);
+    haloText(ctx, DRILLS[state.drill.key].rule, INFO_X, 95, { size: 12, weight: 'bold', color: '#c9d3ea', haloWidth: 2, spacing: 0.5 });
+    return;
+  }
   drawLinescore(ctx, match, BOARD.x, BOARD.y, { pending: state.endResult, popAge: state.endResult ? state.phaseTime - SCORE_LANDS : null });
 
   const extra = match.endNumber > match.endsPlanned;

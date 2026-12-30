@@ -1,11 +1,14 @@
-// The screens around the match: the title under the aurora (choose the opponent, its level and
-// the number of ends) beside the club crest, a house of ice framed in lantern gold; the
-// how-to-play guide with the keys at a glance and a scoring diagram; the pause card; and the
-// result with the Lantern Cup, the final linescore and the match in numbers.
+// The screens around the match: the title under the aurora (choose the match, the Ravens' skip
+// and level, and the number of ends or the drill) beside the club crest, a house of ice framed in
+// lantern gold; the how-to-play guide with the keys at a glance and a scoring diagram; the pause
+// card; and the result with the Lantern Cup, the final linescore and the match in numbers, or the
+// skills challenge's scored card.
 import { STONE_RADIUS } from '../core/sheet-geometry.js';
 import { AI_LEVELS } from '../ai/shot-planner.js';
-import { TEAMS, RINK } from '../game/team-identity.js';
-import { matchOverButtons, pauseButtons, titleButtons } from '../input/menu-layout.js';
+import { SKIP_STYLES } from '../ai/skip-styles.js';
+import { DRILLS, DRILL_MAX } from '../game/skills-drills.js';
+import { TEAMS, RINK, ROSTERS } from '../game/team-identity.js';
+import { TITLE_ROWS, matchOverButtons, pauseButtons, titleButtons } from '../input/menu-layout.js';
 import { paintHouse } from './ice-sheet.js';
 import { drawLinescore, linescoreWidth } from './scoreboard.js';
 import { drawStone } from './stone-sprites.js';
@@ -291,37 +294,52 @@ export function drawTitleScreen(ctx, state, mouse, time) {
   ornamentRule(ctx, 96 + 250, 170, 250);
   haloText(ctx, `${RINK.tagline.toUpperCase()}  ·  A CURLING GAME UNDER THE AURORA`, 96, 200, { size: 16, color: '#bfe3ff', spacing: 2.5 });
   haloText(ctx, 'Eight stones an end. Call the line, set the weight, sweep it home, and take the hammer.', 96, 232, { size: 15, weight: 'normal', color: UI.text });
-  card(ctx, 72, 288, 556, 362, { radius: 18, rim: 'rgba(140,170,230,0.35)' });
+  card(ctx, 72, 250, 572, 404, { radius: 18, rim: 'rgba(140,170,230,0.35)' });
+  const menu = state.menu;
+  const skills = menu.mode === 'skills';
+  const noAI = skills || menu.mode === 'duo';
+  const level = AI_LEVELS[menu.level];
+  const skip = SKIP_STYLES[menu.skip];
+  const modeNotes = {
+    cpu: 'You skip the Loons against the Ravens AI.',
+    duo: 'Hotseat: two players share the mouse and keys, a club each.',
+    demo: 'Two AI skips play it out. Sit back and watch.',
+    skills: 'Practice night: one shooter, eight stones, a scored card.',
+  };
   const labels = [
-    ['MATCH', 318],
-    ['RAVENS SKIP LEVEL', 402],
-    ['LENGTH', 486],
+    ['MATCH', TITLE_ROWS.mode, modeNotes[menu.mode]],
+    ['RAVENS SKIP', TITLE_ROWS.skip, noAI ? '' : `${skip.name}: ${skip.blurb}`],
+    ['RAVENS LEVEL', TITLE_ROWS.level, noAI ? '' : `Delivers within about ${(level.weightError * 100).toFixed(1)}% of the called weight.`],
+    [skills ? 'DRILL' : 'LENGTH', TITLE_ROWS.length, skills ? DRILLS[menu.drill].blurb : 'Five-rock free guard zone. A tie after the last end plays an extra end.'],
   ];
-  for (const [text, y] of labels) haloText(ctx, text, 96, y, { size: 12, color: UI.teal, spacing: 2, haloWidth: 0 });
-  for (const button of titleButtons(state.menu)) drawButton(ctx, button, hovered(button, mouse));
-  drawKeyRow(ctx, 96, 678, [
+  for (const [text, y, note] of labels) {
+    haloText(ctx, text, 96, y - 10, { size: 12, color: noAI && (text.startsWith('RAVENS')) ? UI.faint : UI.teal, spacing: 2, haloWidth: 0 });
+    if (note) haloText(ctx, note, 96 + textWidth(ctx, text, 12, 'bold', 2) + 14, y - 10, { size: 12, weight: 'normal', color: UI.dim, haloWidth: 0 });
+  }
+  for (const button of titleButtons(menu)) drawButton(ctx, button, hovered(button, mouse));
+  drawKeyRow(ctx, 96, 682, [
     { keys: ['Enter'], text: 'start' },
     { keys: ['H'], text: 'how to play' },
     { keys: ['M'], text: 'sound on / off' },
   ]);
-  const level = AI_LEVELS[state.menu.level];
-  if (state.menu.mode !== 'duo') haloText(ctx, `${level.name} Ravens deliver within about ${(level.weightError * 100).toFixed(1)}% of the called weight.`, 96, 708, { size: 12, weight: 'normal', color: UI.faint });
 }
 
 const HELP_COLUMNS = [
   [
     'CALLING THE SHOT',
-    'Move the mouse to hold the skip\'s broom: the stone is aimed at it.',
-    'Mouse wheel or W / S: weight, Shift for fine steps.',
-    '1-5: weight presets for a guard, draw, tap, normal hit or peel.',
-    'Right-click, Tab, or Q / E: turn. Clockwise curls down, counter-clockwise curls up.',
+    'Hold the skip\'s broom with the mouse: the stone is aimed at it. Shift for fine weight.',
+    'Clockwise curls down, counter-clockwise curls up. T asks your skip for a call.',
     'The dotted path shows an unswept stone. Releases are human: a touch heavy or light.',
-    'Click or Space throws. T asks your skip for a call.',
     '',
     'SWEEPING',
     'Hold Space or the left mouse button while your stone runs.',
     'Sweeping makes it slide farther and curl less. The gold band shows where it can still go:',
     'WHOA (left alone) to HURRY (swept all the way). Throw a touch light and sweep it home.',
+    '',
+    'THE CLUBS',
+    'Each rink throws in turn: lead stones 1-2, second 3-4, third 5-6, skip 7-8.',
+    'Ravens skips: Wren plays the percentages, Corvin hits, Sable builds with guards.',
+    'Skills challenge: eight stones at a drill, each scored, out of 32.',
   ],
   [
     'SCORING',
@@ -546,11 +564,52 @@ function statTile(ctx, x, y, w, label, value, color) {
   haloText(ctx, value, x + w / 2, y + 45, { size: 19, weight: '800', color, align: 'center', haloWidth: 0 });
 }
 
+const DRILL_RATINGS = [
+  [26, 'Lantern Cup form'],
+  [19, 'Club champion'],
+  [12, 'Solid night on the ice'],
+  [0, 'Keep at it: the ice rewards practice'],
+];
+
+/** A skills challenge's card: the drill, the total out of 32, each stone's score and who threw it. */
+function drawDrillResult(ctx, state, mouse, time) {
+  const drill = state.drill;
+  const info = DRILLS[drill.key];
+  card(ctx, 250, 118, 780, 524);
+  drawLanternCup(ctx, 640, 182, 58, time);
+  haloText(ctx, `SKILLS CHALLENGE · ${info.name.toUpperCase()}`, 640, 252, { size: 28, color: UI.gold, align: 'center', family: FONT.serif, haloWidth: 0, spacing: 1.5 });
+  haloText(ctx, `${drill.total}`, 628, 322, { size: 58, weight: '800', color: '#fff4d6', align: 'right', haloWidth: 0 });
+  haloText(ctx, `/ ${DRILL_MAX}`, 640, 322, { size: 26, weight: 'bold', color: UI.dim, haloWidth: 0 });
+  const rating = DRILL_RATINGS.find(([min]) => drill.total >= min)[1];
+  haloText(ctx, rating, 640, 356, { size: 17, color: TEAMS[0].text, align: 'center', haloWidth: 0, spacing: 1 });
+  const cell = 80;
+  const left = 640 - (cell * drill.scores.length) / 2;
+  drill.scores.forEach((points, i) => {
+    const x = left + i * cell;
+    ctx.fillStyle = points > 0 ? `${TEAMS[0].handleDark}cc` : 'rgba(255,255,255,0.05)';
+    ctx.beginPath();
+    ctx.roundRect(x + 4, 384, cell - 8, 80, 10);
+    ctx.fill();
+    ctx.strokeStyle = points > 0 ? TEAMS[0].handle : 'rgba(140,170,230,0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    haloText(ctx, `STONE ${i + 1}`, x + cell / 2, 402, { size: 10, color: UI.dim, align: 'center', haloWidth: 0, spacing: 1 });
+    haloText(ctx, String(points), x + cell / 2, 436, { size: 28, weight: '800', color: points > 0 ? '#ffffff' : 'rgba(255,255,255,0.35)', align: 'center', haloWidth: 0 });
+    haloText(ctx, ROSTERS[0][Math.floor(i / 2)].short, x + cell / 2, 456, { size: 11, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
+  });
+  haloText(ctx, info.blurb, 640, 506, { size: 14, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
+  for (const button of matchOverButtons(true)) drawButton(ctx, button, hovered(button, mouse));
+}
+
 /** The result: the Lantern Cup, champion banner, final score, the linescore, the match in numbers, and rematch. */
 export function drawMatchOver(ctx, state, mouse, time) {
   const match = state.match;
   ctx.fillStyle = 'rgba(3,6,16,0.64)';
   ctx.fillRect(0, 0, 1280, 720);
+  if (state.drill) {
+    drawDrillResult(ctx, state, mouse, time);
+    return;
+  }
   // Sky lanterns rising for the winners.
   for (let i = 0; i < 26; i += 1) {
     const x = ((i * 97) % 1280) + Math.sin(time + i) * 12;

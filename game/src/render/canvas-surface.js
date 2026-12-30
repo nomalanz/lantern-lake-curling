@@ -10,7 +10,8 @@ export function createCanvasSurface(canvas, { fixedSize = null } = {}) {
   function resize() {
     const width = fixedSize ? fixedSize.width : window.innerWidth;
     const height = fixedSize ? fixedSize.height : window.innerHeight;
-    view.ratio = fixedSize ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    // A fixed-size still may ask for extra pixels (supersampled, then shown at its size).
+    view.ratio = fixedSize ? (fixedSize.ratio ?? 1) : Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(width * view.ratio);
     canvas.height = Math.round(height * view.ratio);
     canvas.style.width = `${width}px`;

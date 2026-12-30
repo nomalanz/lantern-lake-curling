@@ -400,15 +400,17 @@ export function drawCountingMarks(ctx, camera, counting, team, time) {
 /**
  * The call plate in the top corner of the ice: the shot being played in big type in the thrower's
  * colour (COME-AROUND, TAKEOUT, FREEZE...), the full call beside it, and under that the opponent's
- * AI level when playing the computer. `grow` springs it in when a new call is made.
+ * AI skip and level when playing the computer. `caller` names the curler holding the broom.
+ * `grow` springs it in when a new call is made.
  */
-export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1) {
+export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, caller = '') {
   if (!call) return;
   const colors = TEAMS[team];
   const x = 14;
   const top = 121;
   const h = 54;
-  const prefix = call.called ? `${colors.name.toUpperCase()} CALL` : `${colors.name.toUpperCase()} WEIGHT`;
+  const who = (caller || colors.name).toUpperCase();
+  const prefix = call.called ? `${who} ${caller ? 'CALLS' : 'CALL'}` : `${colors.name.toUpperCase()} WEIGHT`;
   const tagWidth = textWidth(ctx, call.tag, 27, '800', 1.2);
   const prefixWidth = textWidth(ctx, prefix, 11, 'bold', 2);
   const labelWidth = textWidth(ctx, call.label, 16, 'bold');

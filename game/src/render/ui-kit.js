@@ -218,13 +218,15 @@ export function drawButton(ctx, button, hovered) {
   ctx.beginPath();
   ctx.roundRect(x + 3, y + 3, w - 6, h * 0.42, 8);
   ctx.fill();
-  if (button.selected && !button.primary) {
+  const dot = button.selected && !button.primary;
+  if (dot) {
     ctx.fillStyle = UI.gold;
     ctx.beginPath();
-    ctx.arc(x + 14, y + h / 2, 3.5, 0, Math.PI * 2);
+    ctx.arc(x + 11, y + h / 2, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
-  haloText(ctx, button.label, x + w / 2, y + h / 2 + (button.primary ? 7 : 5), { size: button.primary ? 20 : 15, color, align: 'center', haloWidth: 0, spacing: button.primary ? 2 : 0.3 });
+  const size = button.size ?? (button.primary ? 20 : 15);
+  haloText(ctx, button.label, x + w / 2 + (dot ? 5 : 0), y + h / 2 + size / 3, { size, color, align: 'center', haloWidth: 0, spacing: button.primary ? 2 : 0.3 });
   ctx.restore();
 }
 
