@@ -276,12 +276,26 @@ export function drawStoneStreak(ctx, x, y, r, vx, vy, alpha = 1) {
 }
 
 /** Draw a stone of `team` centred at screen (x, y), radius `r` pixels, handle turned to `angle`. */
+/** Each club's lantern light, glowing on the black ice under its stones. */
+const STONE_GLOW = ['255,201,74', '255,63,94'];
+
 export function drawStone(ctx, x, y, r, team, angle, alpha = 1) {
   const { bodies, shadow, contact, highlight } = ensureSprites();
   const scale = r / BODY_RADIUS;
   const size = SPRITE_SIZE * scale;
   ctx.save();
   ctx.globalAlpha = alpha;
+  // The stone sits in a pool of its club's light, so the teams read apart at any size.
+  ctx.globalCompositeOperation = 'screen';
+  const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.6);
+  glow.addColorStop(0, `rgba(${STONE_GLOW[team]},0.75)`);
+  glow.addColorStop(0.35, `rgba(${STONE_GLOW[team]},0.3)`);
+  glow.addColorStop(1, `rgba(${STONE_GLOW[team]},0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(shadow, x - size * 0.62 + r * 0.24, y - size * 0.62 + r * 0.32, size * 1.24, size * 1.24);
   ctx.drawImage(contact, x - size / 2 + r * 0.05, y - size / 2 + r * 0.08, size, size);
   ctx.translate(x, y);

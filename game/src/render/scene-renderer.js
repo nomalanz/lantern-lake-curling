@@ -15,6 +15,7 @@ import { drawScoreboard } from './scoreboard.js';
 import { drawStone, drawStoneStreak } from './stone-sprites.js';
 import { drawAimPreview, drawAimPreviewLabels, drawCallout, drawCountingMarks, drawShotCallPlate, drawStoneTrails, drawSweepForecast, drawSweepForecastLabels } from './shot-guides.js';
 import { drawLanternPools, drawNightVignette } from './night-lighting.js';
+import { drawFestivalLanterns } from './festival-lanterns.js';
 import { drawEndResultCard, drawMeasure, drawNotice } from './end-review.js';
 import { drawLanterns, drawSnowfall, drawSurroundings } from './rink-surroundings.js';
 import { drawHelpOverlay, drawMatchOver, drawPauseOverlay, drawTitleScreen } from './menu-screens.js';
@@ -65,7 +66,8 @@ function drawCallPlate(ctx, state) {
   const skip = ravensSkip(state);
   const note = state.mode === 'cpu' && skip ? `RAVENS SKIP ${skip.name.toUpperCase()} · ${skip.title.replace('The ', '').toUpperCase()} · ${AI_LEVELS[state.levelKey].name.toUpperCase()}` : null;
   const stone = state.phase === PHASE.AIM ? nextStoneFor(state.match, call.team) : state.active;
-  drawShotCallPlate(ctx, call, call.team, note, grow, stone ? crewFor(state, stone).holder.name : '');
+  const holder = stone ? crewFor(state, stone).holder : null;
+  drawShotCallPlate(ctx, call, call.team, note, grow, holder ? holder.name : '', holder);
 }
 
 /** Behind the house, where a club gathers to celebrate the end it has won: the three spots clearest of stones. */
@@ -147,6 +149,7 @@ function drawMatch(ctx, state, camera, effects, time, dt) {
   if (phase === PHASE.RUN) drawCallout(ctx, camera, state.callout, state.active, state.clock);
   drawSnowfall(ctx, camera, time, dt);
   drawNightVignette(ctx);
+  drawFestivalLanterns(ctx, time);
   drawCallPlate(ctx, state);
   if (phase === PHASE.END_REVIEW) drawEndResultCard(ctx, state);
   drawScoreboard(ctx, state, time);

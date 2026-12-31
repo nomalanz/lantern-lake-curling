@@ -257,6 +257,41 @@ depth visible. Each feature listed below works end to end and was played through
   overlays, scoreboard) to the least. `screenshot-scenes.js` loads with a dynamic `import()` only
   for `?shot=`, so play never fetches it and it sorts last in the dossier.
 
+## Visual identity pass: black ice and a lantern festival (2026-12-31)
+
+Feedback on the round 2 build was that it "looks the same": at contact-sheet size the white
+sheet, blue twelve-foot and teal four-foot looked like every other entry built from the same
+starting template. This pass changes the colour identity and framing. Rules, physics, AI, drills
+and input were not touched; only `render/` files changed, plus one new render file. Notes on the
+look in the sections above describe the earlier white sheet where they differ from this one.
+
+- **Before** (round 2 screenshots): pale blue-white ice with frost, a flat navy twelve-foot ring,
+  a white eight-foot, a teal four-foot, thin dark lines and a white minimap. The lanterns were
+  warm smudges at the edges. It read as "a curling game", not as Lantern Lake.
+- **After**: the sheet is **black glass**: deep midnight blue ice with the starry frost showing
+  through like a night sky on a still lake, and aurora sheen and lantern light blended onto it
+  (screen blending) so they glow instead of greying the ice. The house is the lantern-festival
+  target: a violet twelve-foot that glows at its edges inside a soft violet halo, a dark glass
+  eight-foot, an aurora-teal four-foot, and a button lit like a lantern flame. Each ring edge is
+  a neon line with a white core, in amber, lilac, cyan and pale gold. Tee, centre and back lines are pale
+  ice-blue, and the hog line is hot pink with a glow.
+- **Festival lanterns** (`render/festival-lanterns.js`, new): scalloped cords of paper lanterns
+  (red, amber, violet, orange) across the top of the rink, each with a glow, ribs, caps and a
+  tassel, swaying and flickering. They frame every match screenshot and can't be mistaken for
+  another entry's.
+- **Stones glow** in their club colour (gold or crimson light on the dark ice), so the two teams
+  separate at a glance even in the 256 px cells.
+- **Bigger characters**: curler figures are drawn 20% larger. The shot-call plate now has a
+  **portrait medallion** of the curler holding the broom (toque, pom, scarf and face in their own
+  colours, lit in the club colour), so a named character is on screen in every match shot.
+- **Matching screens**: the minimap, the title crest and the help diagram use the same black ice
+  and glowing house, and the Lantern Lake crest at centre ice glows violet and gold (it was dark
+  blue, and vanished on the dark sheet in the wide view). The night wash is lighter at the centre
+  so the house stays the brightest thing on screen.
+- **Readability kept**: the house, both clubs' stones, the blue swept lane, the WHOA/HURRY marks,
+  the free guard zone hatching and every HUD element were checked by eye on the dark ice in the
+  cover, drill, sweep, guard, end, title and help renders.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
@@ -270,7 +305,8 @@ depth visible. Each feature listed below works end to end and was played through
 - `input/`: `input-devices` (raw keys, mouse, wheel), `player-controls` (what they mean at each
   moment), `menu-layout`.
 - `render/`: `scene-renderer` (layer order), `ice-sheet`, `night-lighting` (lantern pools, glints,
-  vignette), `rink-surroundings`, `stone-sprites`, `curler-figures`, `ice-effects`, `shot-guides`,
+  vignette), `festival-lanterns` (the lantern strings over the rink), `rink-surroundings`,
+  `stone-sprites`, `curler-figures` (figures and call-plate portraits), `ice-effects`, `shot-guides`,
   `rule-overlays` (free guard zone, ring points), `scoreboard` (linescore or drill card),
   `sheet-minimap`, `control-panel`, `end-review`, `menu-screens`, `ui-kit`, `canvas-surface`.
 - `audio/sound-synth.js`: rumble, broom strokes, granite clacks, release, thuds, warnings,
@@ -280,7 +316,7 @@ depth visible. Each feature listed below works end to end and was played through
   controller) until that moment, then sets `window.__shotReady`. `?shot=title` and `?shot=help`
   paint the menu and the guide.
 
-The game is 40 source files (index.html and 39 modules), 7,166 lines and 298,055 bytes in all.
+The game is 41 source files (index.html and 40 modules), 7,443 lines and 308,545 bytes in all.
 `tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -393,16 +429,51 @@ The game is 40 source files (index.html and 39 modules), 7,166 lines and 298,055
 - **Polish review renders**: the title, help, pause and match-over screens were captured in
   headless Chromium with a scratch script outside the repo and checked by eye. The match-over
   capture used a staged finished match for preview only. No console errors.
+- **After the visual identity pass** (2026-12-31; these figures replace the screenshot sizes,
+  hashes and gate figures above):
+  - Syntax: `node --check` passes on every module. The scan of `game/` (URLs, fetch,
+    XMLHttpRequest, WebSocket, EventSource, sendBeacon) finds nothing, and there are no symlinks.
+  - Physics: `node tools/tune-physics.mjs` gives the same figures as before (2.202 m/s, 28.7 s,
+    1.13 m curl, 6.06 m farther when swept, draws within 1.4 cm, hits within 1 mm). No file
+    outside `render/` changed.
+  - Screenshots, retaken with the same scenes and seeds: `1-cover.jpg` 209,981 bytes
+    (`78c19aec…941f`), `2-aim.jpg` 197,424 (`05c85491…27d5`), `3-sweep.jpg` 205,567
+    (`d6ed38db…16c6`) and `4-end.jpg` 180,010 (`9ab7a073…57bd`), all under 256 KiB. Three
+    captures gave byte-identical files. A 768 + 256 px contact sheet was built for the old and
+    new sets and compared by eye. The cover still holds the house, stones of both clubs, the
+    swept lane, END 2 OF 8, the score, the lie and the hammer.
+  - Play-test run 7 (seed 5, 1280x720), after every change in this pass: **passed** in 713 s,
+    42 checks ok, 16 Loons stones, 2 ends (Ravens 2, Ravens 2), rematch started, no page
+    problems. Its wide mid-sheet frame was used to check the brightened centre crest. A run before
+    the crest change also passed (40 checks, 496 s; a blank, then Ravens 2).
+  - Modes test (`node tools/play-modes.mjs --seed 7`): **passed**. Draw 18 (1 2 3 2 2 3 3 2),
+    Takeout 31 (4 4 4 4 4 4 3 4), Come-Around 20 (4 4 3 4 2 0 2 1), the same cards as before. The
+    hotseat match went to an extra end: lines 0-3-0 and 3-0-1, Ravens 4–3, with all 48 stones
+    thrown by the players and no page problems.
+  - Gate: two runs from a fresh `out/` gave byte-identical output (46 files; dossier
+    `e2f66d7a…c163`, 1,225,701 bytes, under the 1.5 MiB cap; 41 source files, 308,545 bytes;
+    4 images). The text stops at its cap with 16 files (146,795 bytes) left out. The last file
+    shown, partly, is still `rink-surroundings`.
 
-## Known weaknesses (honest list after contest round 2)
+## Known weaknesses (honest list after contest round 2 and the visual identity pass)
 
-- **The dossier text still cannot hold the whole game.** The source is about 296 KB and the text
-  stops at 160 KiB, so 15 files (about 134 KB) are left out. The dossier names none of them; it
-  gives only a count. (An earlier note here said the judge sees an outline of every file. That was
-  wrong: the dossier has a file count and the text, nothing more.) The new import order puts in
+- In the wide view mid-sheet, the snowbanks beyond the boards are still white. They read as snow
+  against the black ice, but they are the one bright band left from the old look.
+- The lantern strings hang over the top 50 px of the rink. A skip or stone near the top edge
+  of the close-up can sit partly behind a lantern (on the cover, the skip's broom handle
+  crosses one). The rest of the house stays clear.
+- The dark ice relies on glow and screen blending. On a dim or low-contrast display the eight-foot
+  and the ice are close in value; the ring edges and stone glows are what separate them.
+
+- **The dossier text still cannot hold the whole game.** The source is about 308 KB and the text
+  stops at 160 KiB, so 16 files (146,795 bytes) are left out, now including the new
+  `festival-lanterns`. The dossier names none of them; it gives only a count. (An earlier note
+  here said the judge sees an outline of every file. That was wrong: the dossier has a file count
+  and the text, nothing more.) The new import order puts in
   index.html, main.js, the scene renderer, the whole match session and rules, physics, the AI
   planner, evaluator and skip styles, rosters, the skills drills, the camera, and the ice, ui-kit,
-  curler, rule-overlay and scoreboard renderers, plus most of the surroundings. Left out:
+  curler, rule-overlay and scoreboard renderers (the black-ice house and the portraits are in
+  these), plus the first 34 of the surroundings' 320 lines. Left out: festival-lanterns,
   stone-sprites, shot-guides, night-lighting, end-review, menu-screens, control-panel,
   ice-effects, sheet-minimap, frame-stepper, the input files, canvas-surface, sound-synth and
   screenshot-scenes. Fitting everything would mean stripping comments or merging files until

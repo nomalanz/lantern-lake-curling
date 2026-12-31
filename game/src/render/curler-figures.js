@@ -7,13 +7,121 @@ import { SHEET } from '../core/sheet-geometry.js';
 import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
 
-const K = VIEW.scale;
+/** Pixels per metre for the figures: drawn a fifth larger than life so the characters carry the scene. */
+const K = VIEW.scale * 1.2;
 const PANTS = '#1b2030';
 const GLOVE = '#15161c';
 const SKIN = '#e8b48f';
 
 function lerp(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/**
+ * A curler's portrait in a round medallion centred at screen (cx, cy), radius r: front on, in
+ * their club jacket, their own toque (brim, ribs and pom-pom) and scarf, rosy from the cold.
+ * Used on the call plate so the curler holding the broom has a face.
+ */
+export function drawPortrait(ctx, team, look, cx, cy, r) {
+  const colors = TEAMS[team];
+  ctx.save();
+  // Medallion: a lantern-lit disc rimmed in the club colour.
+  ctx.shadowColor = colors.handle;
+  ctx.shadowBlur = 16;
+  const back = ctx.createRadialGradient(cx, cy - r * 0.3, r * 0.1, cx, cy, r);
+  back.addColorStop(0, '#ffe6a8');
+  back.addColorStop(0.55, '#f0a14a');
+  back.addColorStop(1, '#7a3412');
+  ctx.fillStyle = back;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.save();
+  ctx.clip();
+  // Shoulders in the club jacket.
+  const jacket = ctx.createLinearGradient(cx, cy + r * 0.3, cx, cy + r);
+  jacket.addColorStop(0, colors.jacket);
+  jacket.addColorStop(1, colors.jacketDark);
+  ctx.fillStyle = jacket;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 1.05, r * 0.95, r * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Scarf wrapped at the neck, one end hanging down the chest.
+  ctx.fillStyle = look.scarf;
+  ctx.beginPath();
+  ctx.roundRect(cx - r * 0.42, cy + r * 0.3, r * 0.84, r * 0.2, r * 0.1);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(cx + r * 0.12, cy + r * 0.38, r * 0.2, r * 0.48, r * 0.06);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(cx + r * 0.12, cy + r * 0.62, r * 0.2, r * 0.05);
+  ctx.fillRect(cx + r * 0.12, cy + r * 0.74, r * 0.2, r * 0.05);
+  ctx.restore();
+  // Face.
+  ctx.fillStyle = SKIN;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 0.05, r * 0.36, r * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(232,90,90,0.45)';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx + side * r * 0.2, cy + r * 0.15, r * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#2a1a14';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx + side * r * 0.14, cy + r * 0.02, r * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#7a2e22';
+  ctx.lineWidth = Math.max(1, r * 0.04);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy + r * 0.16, r * 0.12, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+  // Toque: crown, ribbed brim and pom-pom.
+  ctx.fillStyle = look.toque;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - r * 0.22, r * 0.42, r * 0.36, 0, Math.PI, 0);
+  ctx.fill();
+  const shade = ctx.createLinearGradient(cx - r * 0.4, 0, cx + r * 0.4, 0);
+  shade.addColorStop(0, 'rgba(255,255,255,0.3)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.fillStyle = shade;
+  ctx.fill();
+  ctx.fillStyle = look.toque;
+  ctx.beginPath();
+  ctx.roundRect(cx - r * 0.45, cy - r * 0.27, r * 0.9, r * 0.17, r * 0.06);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  for (let i = -3; i <= 3; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(cx + i * r * 0.12, cy - r * 0.26);
+    ctx.lineTo(cx + i * r * 0.12, cy - r * 0.11);
+    ctx.stroke();
+  }
+  ctx.fillStyle = look.pom;
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.62, r * 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.stroke();
+  // Rim.
+  ctx.strokeStyle = colors.handle;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 1.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = colors.handleLight;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** The club's own look, for a figure drawn without a named curler. */

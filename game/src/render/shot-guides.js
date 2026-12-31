@@ -6,6 +6,7 @@
 import { RELEASE_POINT, SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { VIEW, worldToScreen, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
+import { drawPortrait } from './curler-figures.js';
 import { FONT, UI, font, haloText, pill, textWidth } from './ui-kit.js';
 
 const R = STONE_RADIUS * VIEW.scale;
@@ -400,12 +401,14 @@ export function drawCountingMarks(ctx, camera, counting, team, time) {
 /**
  * The call plate in the top corner of the ice: the shot being played in big type in the thrower's
  * colour (COME-AROUND, TAKEOUT, FREEZE...), the full call beside it, and under that the opponent's
- * AI skip and level when playing the computer. `caller` names the curler holding the broom.
+ * AI skip and level when playing the computer. `caller` names the curler holding the broom, and
+ * `portrait` (that curler's look) puts their face in a medallion at the plate's left end.
  * `grow` springs it in when a new call is made.
  */
-export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, caller = '') {
+export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, caller = '', portrait = null) {
   if (!call) return;
   const colors = TEAMS[team];
+  const pad = portrait ? 66 : 0;
   const x = 14;
   const top = 121;
   const h = 54;
@@ -416,7 +419,7 @@ export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, calle
   const labelWidth = textWidth(ctx, call.label, 16, 'bold');
   const noteWidth = opponentNote ? textWidth(ctx, opponentNote, 11, 'bold', 1.4) : 0;
   const left = Math.max(tagWidth, prefixWidth);
-  const w = 20 + left + 26 + Math.max(labelWidth, noteWidth) + 20;
+  const w = pad + 20 + left + 26 + Math.max(labelWidth, noteWidth) + 20;
   ctx.save();
   ctx.translate(x, top + h / 2);
   ctx.scale(grow, grow);
@@ -442,13 +445,15 @@ export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, calle
   ctx.beginPath();
   ctx.roundRect(x + 0.75, top + 0.75, w - 1.5, h - 1.5, 12);
   ctx.stroke();
-  haloText(ctx, prefix, x + 20, top + 17, { size: 11, weight: 'bold', color: colors.handleLight, haloWidth: 0, spacing: 2 });
+  if (portrait) drawPortrait(ctx, team, portrait, x + 36, top + h / 2, 34);
+  const tx = x + pad;
+  haloText(ctx, prefix, tx + 20, top + 17, { size: 11, weight: 'bold', color: colors.handleLight, haloWidth: 0, spacing: 2 });
   ctx.save();
   ctx.shadowColor = `${colors.handle}aa`;
   ctx.shadowBlur = 12;
-  haloText(ctx, call.tag, x + 19, top + 44, { size: 27, weight: '800', color: colors.text, haloWidth: 0, spacing: 1.2 });
+  haloText(ctx, call.tag, tx + 19, top + 44, { size: 27, weight: '800', color: colors.text, haloWidth: 0, spacing: 1.2 });
   ctx.restore();
-  const lx = x + 20 + left + 13;
+  const lx = tx + 20 + left + 13;
   ctx.fillStyle = 'rgba(150,180,240,0.32)';
   ctx.fillRect(lx, top + 10, 1, h - 20);
   const labelY = opponentNote ? top + 25 : top + 33;

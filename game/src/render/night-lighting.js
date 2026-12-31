@@ -21,12 +21,14 @@ export function drawLanternPools(ctx, camera, time) {
   ctx.clip();
   // The night settles on the ice first, deeper toward the boards, so the lantern light shows on it.
   const night = ctx.createLinearGradient(0, top, 0, bottom);
-  night.addColorStop(0, 'rgba(14,26,66,0.2)');
-  night.addColorStop(0.3, 'rgba(14,26,66,0.07)');
-  night.addColorStop(0.7, 'rgba(14,26,66,0.07)');
-  night.addColorStop(1, 'rgba(14,26,66,0.2)');
+  night.addColorStop(0, 'rgba(2,6,18,0.35)');
+  night.addColorStop(0.3, 'rgba(2,6,18,0)');
+  night.addColorStop(0.7, 'rgba(2,6,18,0)');
+  night.addColorStop(1, 'rgba(2,6,18,0.35)');
   ctx.fillStyle = night;
   ctx.fillRect(0, top, SCREEN.width, bottom - top);
+  // Lantern light adds to the dark glass rather than painting over it.
+  ctx.globalCompositeOperation = 'screen';
   const columnReach = COLUMN_REACH * VIEW.scale;
   for (const x of lanternPostXs(camera)) {
     const px = worldToScreenX(camera, x);
@@ -60,7 +62,6 @@ export function drawLanternPools(ctx, camera, time) {
         ctx.fillRect(px - columnReach, columnY - columnReach, columnReach * 2, columnReach * 2);
         ctx.restore();
       }
-      ctx.globalCompositeOperation = 'screen';
       // ...and its glint stretched across the ice toward the viewer's eye.
       const glintY = py - side * 0.55 * VIEW.scale;
       const glint = ctx.createRadialGradient(px, glintY, 2, px, glintY, 0.7 * VIEW.scale);
@@ -73,7 +74,6 @@ export function drawLanternPools(ctx, camera, time) {
       ctx.translate(-px, -glintY);
       ctx.fillRect(px - 0.7 * VIEW.scale, glintY - 0.7 * VIEW.scale, 1.4 * VIEW.scale, 1.4 * VIEW.scale);
       ctx.restore();
-      ctx.globalCompositeOperation = 'source-over';
     }
   }
   ctx.restore();

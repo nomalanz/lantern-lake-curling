@@ -9,7 +9,7 @@ import { SKIP_STYLES } from '../ai/skip-styles.js';
 import { DRILLS, DRILL_MAX } from '../game/skills-drills.js';
 import { TEAMS, RINK, ROSTERS } from '../game/team-identity.js';
 import { TITLE_ROWS, matchOverButtons, pauseButtons, titleButtons } from '../input/menu-layout.js';
-import { paintHouse } from './ice-sheet.js';
+import { paintHouse, ICE_COLORS } from './ice-sheet.js';
 import { drawLinescore, linescoreWidth } from './scoreboard.js';
 import { drawStone } from './stone-sprites.js';
 import { FONT, UI, card, drawButton, drawLanternGlyph, haloText, keycap, ornamentRule, textWidth } from './ui-kit.js';
@@ -173,9 +173,9 @@ function drawTitleCrest(ctx, time) {
   ctx.shadowBlur = 30;
   ctx.shadowOffsetY = 10;
   const ice = ctx.createRadialGradient(cx - 60, cy - 70, 20, cx, cy, radius);
-  ice.addColorStop(0, '#f4f8fd');
-  ice.addColorStop(0.7, '#dfe9f5');
-  ice.addColorStop(1, '#b9cbe2');
+  ice.addColorStop(0, ICE_COLORS.iceMid);
+  ice.addColorStop(0.7, ICE_COLORS.ice);
+  ice.addColorStop(1, ICE_COLORS.iceEdge);
   ctx.fillStyle = ice;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -187,7 +187,7 @@ function drawTitleCrest(ctx, time) {
   ctx.clip();
   // Centre line and tee line under the paint's neighbours.
   paintHouse(ctx, cx + 18, cy, k);
-  ctx.fillStyle = '#172142';
+  ctx.fillStyle = 'rgba(169,220,255,0.55)';
   ctx.fillRect(cx - radius, Math.round(cy) - 1, radius * 2, 2);
   ctx.fillRect(Math.round(cx + 18) - 1, cy - radius, 2, radius * 2);
   // A swept, polished lane into the house.
@@ -363,13 +363,13 @@ const HELP_COLUMNS = [
 function drawScoringDiagram(ctx, cx, cy) {
   const k = 50;
   ctx.save();
-  ctx.fillStyle = '#e3ecf6';
+  ctx.fillStyle = ICE_COLORS.ice;
   ctx.beginPath();
   ctx.roundRect(cx - 120, cy - 98, 240, 196, 14);
   ctx.fill();
   ctx.clip();
   paintHouse(ctx, cx, cy, k);
-  ctx.fillStyle = '#172142';
+  ctx.fillStyle = 'rgba(169,220,255,0.55)';
   ctx.fillRect(cx - 120, cy - 1, 240, 2);
   ctx.fillRect(cx - 1, cy - 98, 2, 196);
   const r = STONE_RADIUS * k;

@@ -19,9 +19,9 @@ export function drawSheetMinimap(ctx, state, camera) {
   ctx.roundRect(MAP.x - 3, MAP.y - 3, w + 6, h + 6, 5);
   ctx.fill();
   const ice = ctx.createLinearGradient(0, MAP.y, 0, MAP.y + h);
-  ice.addColorStop(0, '#c4d4e8');
-  ice.addColorStop(0.5, '#eaf1f9');
-  ice.addColorStop(1, '#c4d4e8');
+  ice.addColorStop(0, ICE_COLORS.iceEdge);
+  ice.addColorStop(0.5, ICE_COLORS.iceMid);
+  ice.addColorStop(1, ICE_COLORS.iceEdge);
   ctx.fillStyle = ice;
   ctx.beginPath();
   ctx.roundRect(MAP.x, MAP.y, w, h, 3);
@@ -44,7 +44,7 @@ export function drawSheetMinimap(ctx, state, camera) {
   ctx.fillStyle = ICE_COLORS.hog;
   ctx.fillRect(Math.round(mx(SHEET.nearHogX)) - 1, MAP.y, 2, h);
   ctx.fillRect(Math.round(mx(SHEET.farHogX)) - 1, MAP.y, 2, h);
-  ctx.fillStyle = ICE_COLORS.line;
+  ctx.fillStyle = 'rgba(169,220,255,0.5)';
   ctx.fillRect(mx(SHEET.hackX), Math.round(my(0)) - 0.5, (SHEET.farHackX - SHEET.hackX) * k, 1);
   for (const x of [SHEET.nearTeeX, SHEET.farTeeX]) ctx.fillRect(Math.round(mx(x)), MAP.y, 1, h);
   ctx.restore();
