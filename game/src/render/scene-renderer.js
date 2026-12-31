@@ -4,7 +4,7 @@
 // shouts, snowfall and the night vignette, the call plate, the scoreboard, the control panel,
 // announcements and whichever screen is over the match.
 // (Imports run from the match itself to the paint that shows it, most telling first.)
-import { PHASE, crewFor, currentAim, ravensSkip, thrower } from '../game/match-session.js';
+import { PHASE, crewFor, currentAim, isHumanTurn, ravensSkip, thrower } from '../game/match-session.js';
 import { nextStoneFor, scoreEnd } from '../core/match-rules.js';
 import { SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { VIEW, applyZoom, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
@@ -13,7 +13,7 @@ import { drawCelebration, drawSkip, drawSweepers, drawThrower, sweeperPositions 
 import { drawGuardZone, drawGuardZoneLabel, drawRingPoints } from './rule-overlays.js';
 import { drawScoreboard } from './scoreboard.js';
 import { drawStone, drawStoneStreak } from './stone-sprites.js';
-import { drawAimPreview, drawAimPreviewLabels, drawCallout, drawCountingMarks, drawShotCallPlate, drawStoneTrails, drawSweepForecast, drawSweepForecastLabels } from './shot-guides.js';
+import { drawAimPreview, drawAimPreviewLabels, drawCallout, drawCountingMarks, drawShotCallPlate, drawSpeedTag, drawStoneTrails, drawSweepForecast, drawSweepForecastLabels, drawSweeperCall, drawThrowVerdict } from './shot-guides.js';
 import { drawLanternPools, drawNightVignette } from './night-lighting.js';
 import { drawFestivalLanterns } from './festival-lanterns.js';
 import { drawEndResultCard, drawMeasure, drawNotice } from './end-review.js';
@@ -28,8 +28,12 @@ import { TEAMS } from '../game/team-identity.js';
 
 const STONE_PX = STONE_RADIUS * VIEW.scale;
 const OUT_FADE = 0.9;
+/** Club light under the stones: the one in play brightest, those at rest turned down. */
+const GLOW_IN_PLAY = 1.5;
+const GLOW_AT_REST = 0.55;
 
 function drawStones(ctx, camera, state) {
+  const live = state.phase === PHASE.DELIVER || state.phase === PHASE.RUN || state.phase === PHASE.SETTLE;
   const visible = [];
   for (const stone of state.match.stones) {
     let alpha = 1;
@@ -45,7 +49,7 @@ function drawStones(ctx, camera, state) {
   }
   // Streaks first, so a running stone's wake never paints over a stone it passes.
   for (const { stone, x, y, alpha } of visible) if (stone.moving) drawStoneStreak(ctx, x, y, STONE_PX, stone.vx, stone.vy, alpha);
-  for (const { stone, x, y, alpha } of visible) drawStone(ctx, x, y, STONE_PX, stone.team, stone.angle, alpha);
+  for (const { stone, x, y, alpha } of visible) drawStone(ctx, x, y, STONE_PX, stone.team, stone.angle, alpha, live && stone === state.active ? GLOW_IN_PLAY : GLOW_AT_REST);
 }
 
 /** The shot on the plate: live while it is being called, then the call made at the release. */
@@ -146,10 +150,17 @@ function drawMatch(ctx, state, camera, effects, time, dt) {
   drawRingPoints(ctx, camera, state);
   if (phase === PHASE.AIM) drawAimPreviewLabels(ctx, camera, state.preview, state.match.stones);
   if (phase === PHASE.RUN && state.active) drawSweepForecastLabels(ctx, camera, state.sweepGuide, state.active.team);
-  if (phase === PHASE.RUN) drawCallout(ctx, camera, state.callout, state.active, state.clock);
+  if (phase === PHASE.RUN) {
+    drawCallout(ctx, camera, state.callout, state.active, state.clock);
+    drawSweeperCall(ctx, camera, state.sweeperCall, state.active, state.sweepLevel, state.clock);
+    drawSpeedTag(ctx, camera, state.active);
+  }
+  // The verdict stays through the settle, and into the next call unless a player is lining it up.
+  if (phase === PHASE.SETTLE || (phase === PHASE.AIM && (!isHumanTurn(state) || state.phaseTime < 1.2))) drawThrowVerdict(ctx, camera, state.verdict, state.match.stones, state.clock);
   drawSnowfall(ctx, camera, time, dt);
   drawNightVignette(ctx);
-  drawFestivalLanterns(ctx, time);
+  // Close up, the lanterns step back so the house and the stones lead.
+  drawFestivalLanterns(ctx, time, Math.min(1, Math.max(0, (camera.zoom - 1) / 0.42)));
   drawCallPlate(ctx, state);
   if (phase === PHASE.END_REVIEW) drawEndResultCard(ctx, state);
   drawScoreboard(ctx, state, time);

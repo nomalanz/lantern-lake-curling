@@ -2,11 +2,13 @@
 // would strike or the spot it would rest), the skip's line to the broom, the sweep forecast while
 // a stone runs (where it stops if left alone, where it goes if swept all the way, and the band
 // between that sweeping can reach), the trail each stone of the end has left with its swept
-// stretches polished to a shine, the counting stones numbered, and the skip's shouted calls.
+// stretches polished to a shine, the counting stones numbered, the skip's shouted calls, the
+// sweepers' read on the weight and line, the stone's speed in the wide view, and the verdict
+// (weight and line, in metres) when it stops.
 import { RELEASE_POINT, SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { VIEW, worldToScreen, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
-import { drawPortrait } from './curler-figures.js';
+import { drawPortrait, sweeperPositions } from './curler-figures.js';
 import { FONT, UI, font, haloText, pill, textWidth } from './ui-kit.js';
 
 const R = STONE_RADIUS * VIEW.scale;
@@ -502,5 +504,136 @@ export function drawCallout(ctx, camera, callout, stone, clock) {
   ctx.fillStyle = colors.text;
   ctx.textAlign = 'center';
   ctx.fillText(callout.text, x, y);
+  ctx.restore();
+}
+
+const PLAY_BOTTOM = 630;
+/** Sweepers' calls by tone: icy for "off", amber for line, aurora green for good; light takes the club colour. */
+const CALL_TONES = { heavy: '#9fdcff', line: '#ffd36b', good: '#7dffc4' };
+const GRADE_COLORS = { good: '#7dffc4', close: '#ffd36b', off: '#ff8a9a' };
+
+/**
+ * A sweeper's call (from sweep-talk) in a bubble under whichever sweeper walks lower on screen:
+ * their name, then the call ("LIGHT · BRUSH!"). It pops in when the call changes and fades.
+ */
+export function drawSweeperCall(ctx, camera, call, stone, sweepLevel, clock) {
+  if (!call || !stone || !stone.moving) return;
+  const age = clock - call.time;
+  if (age > 2.5) return;
+  const bodies = sweeperPositions(stone, sweepLevel, clock).map(({ body }) => worldToScreen(camera, body.x, body.y));
+  const lower = bodies[0].y > bodies[1].y ? bodies[0] : bodies[1];
+  const colors = TEAMS[call.team];
+  const tone = CALL_TONES[call.tone] ?? colors.text;
+  const who = call.who.toUpperCase();
+  const nameWidth = textWidth(ctx, who, 10, 'bold', 1.6);
+  const callWidth = textWidth(ctx, call.text, 17, 'italic 800');
+  const w = nameWidth + callWidth + 34;
+  const h = 32;
+  const cx = Math.min(1268 - w / 2, Math.max(12 + w / 2, lower.x));
+  const top = Math.min(PLAY_BOTTOM - h, lower.y + 40 * camera.zoom);
+  const pop = age < 0.12 ? 0.86 + (age / 0.12) * 0.14 : 1;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (2.5 - age) * 2.5);
+  ctx.translate(cx, top + h / 2);
+  ctx.scale(pop, pop);
+  ctx.translate(-cx, -(top + h / 2));
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = 'rgba(8,14,34,0.93)';
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2, top, w, h, 10);
+  ctx.fill();
+  // The tail points up at the sweeper who called it.
+  const tail = Math.min(cx + w / 2 - 18, Math.max(cx - w / 2 + 18, lower.x));
+  ctx.beginPath();
+  ctx.moveTo(tail - 8, top + 1);
+  ctx.lineTo(tail, top - 9);
+  ctx.lineTo(tail + 8, top + 1);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = tone;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2 + 0.75, top + 0.75, w - 1.5, h - 1.5, 9);
+  ctx.stroke();
+  const left = cx - w / 2 + 12;
+  haloText(ctx, who, left, top + 20, { size: 10, weight: 'bold', color: colors.handleLight, haloWidth: 0, spacing: 1.6 });
+  ctx.fillStyle = 'rgba(150,180,240,0.32)';
+  ctx.fillRect(left + nameWidth + 7, top + 8, 1, h - 16);
+  haloText(ctx, call.text, left + nameWidth + 15, top + 22, { size: 17, weight: 'italic 800', color: tone, haloWidth: 0 });
+  ctx.restore();
+}
+
+/** The running stone's speed, broadcast style, on its trail just behind it (wide view only: close up the house speaks for itself). */
+export function drawSpeedTag(ctx, camera, stone) {
+  if (!stone || !stone.moving || !stone.inPlay || camera.zoom > 1.15) return;
+  const { x, y } = worldToScreen(camera, stone.x, stone.y);
+  const speed = `${Math.hypot(stone.vx, stone.vy).toFixed(2)} m/s`;
+  const r = R * camera.zoom;
+  const tx = Math.max(60, x - r - 58);
+  const ty = Math.min(PLAY_BOTTOM - 12, y + r + 20);
+  ctx.save();
+  const labelWidth = textWidth(ctx, 'SPEED', 9, 'bold', 1.4);
+  const valueWidth = textWidth(ctx, speed, 14, '800');
+  const w = labelWidth + valueWidth + 26;
+  ctx.fillStyle = 'rgba(8,14,34,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(tx - w / 2, ty - 12, w, 24, 12);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(168,220,255,0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  haloText(ctx, 'SPEED', tx - w / 2 + 10, ty + 4, { size: 9, weight: 'bold', color: '#9fb0d6', haloWidth: 0, spacing: 1.4 });
+  haloText(ctx, speed, tx - w / 2 + 16 + labelWidth, ty + 5, { size: 14, weight: '800', color: '#e6f6ff', haloWidth: 0 });
+  ctx.restore();
+}
+
+/**
+ * The verdict once a stone stops (from sweep-talk): cells of WEIGHT / LINE (or HIT / RESULT)
+ * beside the stone, each graded green, amber or rose. It stays a few seconds, into the next call.
+ */
+export function drawThrowVerdict(ctx, camera, verdict, stones, clock) {
+  if (!verdict) return;
+  const stone = stones.find((s) => s.id === verdict.stoneId);
+  const age = clock - verdict.time;
+  if (!stone || !stone.inPlay || age > 3.4) return;
+  const { x, y } = worldToScreen(camera, stone.x, stone.y);
+  const r = R * camera.zoom;
+  const cells = verdict.cells.map((cell) => ({ ...cell, w: Math.max(textWidth(ctx, cell.label, 9, 'bold', 1.6), textWidth(ctx, cell.text, 15, '800')) + 22 }));
+  const w = cells.reduce((sum, cell) => sum + cell.w, 0);
+  const h = 40;
+  const below = y + r + 16;
+  const top = below + h <= PLAY_BOTTOM ? below : y - r - 16 - h;
+  const left = Math.min(1268 - w, Math.max(12, x - w / 2));
+  const pop = age < 0.15 ? 0.85 + (age / 0.15) * 0.15 : 1;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (3.4 - age) * 2);
+  ctx.translate(left + w / 2, top + h / 2);
+  ctx.scale(pop, pop);
+  ctx.translate(-(left + w / 2), -(top + h / 2));
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = 'rgba(8,14,34,0.93)';
+  ctx.beginPath();
+  ctx.roundRect(left, top, w, h, 10);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = TEAMS[verdict.team].handle;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(left + 0.75, top + 0.75, w - 1.5, h - 1.5, 9);
+  ctx.stroke();
+  let cx = left;
+  cells.forEach((cell, i) => {
+    if (i > 0) {
+      ctx.fillStyle = 'rgba(150,180,240,0.3)';
+      ctx.fillRect(cx, top + 8, 1, h - 16);
+    }
+    haloText(ctx, cell.label, cx + cell.w / 2, top + 15, { size: 9, weight: 'bold', color: '#9fb0d6', align: 'center', haloWidth: 0, spacing: 1.6 });
+    haloText(ctx, cell.text, cx + cell.w / 2, top + 32, { size: 15, weight: '800', color: GRADE_COLORS[cell.grade], align: 'center', haloWidth: 0 });
+    cx += cell.w;
+  });
   ctx.restore();
 }

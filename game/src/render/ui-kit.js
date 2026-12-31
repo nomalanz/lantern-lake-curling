@@ -225,8 +225,12 @@ export function drawButton(ctx, button, hovered) {
     ctx.arc(x + 11, y + h / 2, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
-  const size = button.size ?? (button.primary ? 20 : 15);
-  haloText(ctx, button.label, x + w / 2 + (dot ? 5 : 0), y + h / 2 + size / 3, { size, color, align: 'center', haloWidth: 0, spacing: button.primary ? 2 : 0.3 });
+  const spacing = button.primary ? 2 : 0.3;
+  // A long label steps its type down rather than run under the selection dot or the edge.
+  let size = button.size ?? (button.primary ? 20 : 15);
+  const room = w - (dot ? 28 : 16);
+  while (size > 10 && textWidth(ctx, button.label, size, 'bold', spacing) > room) size -= 1;
+  haloText(ctx, button.label, x + w / 2 + (dot ? 5 : 0), y + h / 2 + size / 3, { size, color, align: 'center', haloWidth: 0, spacing });
   ctx.restore();
 }
 

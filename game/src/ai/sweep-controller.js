@@ -16,7 +16,8 @@ export function forecastStone(stone) {
   };
 }
 
-function closestApproach(points, target) {
+/** The nearest a sampled path comes to `target` ({ x, y }), in metres. */
+export function closestApproach(points, target) {
   let best = Infinity;
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1];

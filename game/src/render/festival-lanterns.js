@@ -83,9 +83,13 @@ function drawPaperLantern(ctx, x, y, paper, sway, flicker, size) {
   ctx.restore();
 }
 
-/** The festival strings across the top of the view, the cords and every lantern on them. */
-export function drawFestivalLanterns(ctx, time) {
+/**
+ * The festival strings across the top of the view, the cords and every lantern on them. `dim`
+ * (0 to 1) turns them down so the play stays the brightest thing on screen (the house close-up).
+ */
+export function drawFestivalLanterns(ctx, time, dim = 0) {
   ctx.save();
+  ctx.globalAlpha = 1 - 0.35 * dim;
   ctx.strokeStyle = 'rgba(16,12,10,0.85)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();

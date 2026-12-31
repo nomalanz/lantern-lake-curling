@@ -6,8 +6,9 @@
 // make.fun library.
 //
 // Play: eight stones a team per end, the hammer, sweeping, the free guard zone and a Ravens AI that
-// draws, guards and takes out. The four screenshots are real renders of ?shot=cover|aim|sweep|end
-// (tools/capture-screenshots.mjs); tools/play-test.mjs plays a whole match through real input.
+// draws, guards and takes out. The four screenshots are real renders of ?shot=cover|delivery|title|end
+// (tools/capture-screenshots.mjs, as listed in shots.json); tools/play-test.mjs plays a whole
+// match through real input.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

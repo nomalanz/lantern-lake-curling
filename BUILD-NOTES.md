@@ -62,6 +62,14 @@ Run it: `node serve.ts` and open http://localhost:8080. Any static server works.
 - **Sweeping**: a forecast band shows where the stone stops if left alone (**WHOA**) and if swept
   all the way (**HURRY**). Brush marks scuff the ice, the swept part of the trail is drawn polished,
   and the skip keeps calling HURRY HARD! while the brooms are down.
+- **Sweepers' calls and the verdict** (`game/sweep-talk.js`): every throw has a mark (the AI's
+  called spot or target stone; for a player, the skip's call if they threw it as called, otherwise
+  the end of the dotted path they released on). While the stone runs, a sweeper reads the forecast
+  against the mark and calls it in a bubble under them: "LIGHT · BRUSH!", "HEAVY · OFF!",
+  "CURLING · BRUSH!", "WIDE · OFF!" or "LINE'S GOOD". When it stops, a verdict chip splits the miss
+  into **weight** (right on, or metres heavy or light) and **line** (on line, or metres wide or
+  narrow). For a hit, the chip says whether it struck the target and removed it, or by how far it
+  missed. In the wide view, a SPEED tag rides behind the running stone.
 - **The Ravens AI** (`ai/`): for every throw it lists candidate shots (draws to the house, centre
   and corner guards, come-arounds, freezes, takeouts, hit-and-rolls, peels, raises, and a
   throw-through to blank the end). It plays each one out several times with release noise and
@@ -292,6 +300,41 @@ look in the sections above describe the earlier white sheet where they differ fr
   the free guard zone hatching and every HUD element were checked by eye on the dark ice in the
   cover, drill, sweep, guard, end, title and help renders.
 
+## Round 2 close: varied screenshots, sweepers who talk, a clear lead (2026-12-31)
+
+Research into what makes curling games feel credible (sweepers who call the weight, feedback
+that separates weight from line) and how one frame reads at thumbnail size (varied screenshots,
+the key actors brightest) led to three changes. Physics, rules and AI choices are unchanged (see
+Verification).
+
+- **Four different screenshots.** Before, the cover, drill, sweep and end shots were all the
+  house close-up, and at 256 px cells 2–4 looked like one scene three times. Now:
+  1. `1-cover.jpg`: the same come-around under the brooms, with a sweeper now calling
+     "LIGHT · BRUSH!" next to the skip's HURRY HARD!.
+  2. `2-delivery.jpg` (`?shot=delivery&seed=3`, new scene): the wide view mid-sheet in end 3. A
+     Loons draw is swept past the glowing centre crest with HURRY HARD!, "MAREN · LIGHT · BRUSH!"
+     and the SPEED tag. It is a long horizontal frame, nothing like the house.
+  3. `3-title.jpg` (`?shot=title`): the menu with the four modes, the three named Ravens skips
+     and what each does, the three levels and 2–8 ends, beside the club crest.
+  4. `4-end.jpg`: the end-6 measure (RAVENS SCORE 2 POINTS) with the long linescore.
+  The cover scene's draw is now thrown at 97.9% of the call (it was 99.2%), so the sweepers'
+  read ("light") agrees with the sweeping in the frame. At 99.2% they rightly called it heavy.
+  The drill and sweep scenes remain (`?shot=drill`, `?shot=sweep`), just not among the four.
+- **Sweepers' calls and the verdict chip** (`game/sweep-talk.js`, new; drawn in
+  `render/shot-guides.js`): described under The curling above. The session stores the mark at
+  the release, the latest call (a call holds at least 0.9 s and repeats every 2.6 s if it still
+  stands; the two sweepers take turns) and the verdict at the settle. The verdict stays through
+  the settle and into the next call unless a player is lining up their own shot (then it shows for
+  the first 1.2 s). None of it uses a random draw or touches a stone.
+- **Brightness order.** The stone in play now has the strongest club glow (1.5x); stones at
+  rest are turned down (0.55x). The menus keep the old glow. The festival lanterns dim by up to
+  35% as the camera moves into the house, so the house and the moving stone lead.
+- **A summary at the top of `main.js`**, the first module in the dossier: what the game is, the
+  modes, the three skips, the rules and what each folder holds. The judge reads it before any code.
+- **Fixes found on the way**: a long button label ("Skills challenge" with its selection dot)
+  ran under the dot; button labels now step their type down to fit. The `main.ts` comment
+  listing the screenshot scenes was out of date.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
@@ -301,7 +344,8 @@ look in the sections above describe the earlier white sheet where they differ fr
 - `game/`: `match-session` (phases: title, toss, aim, deliver, run, settle, end review, match
   over; matches and skills challenges), `frame-stepper` (events become sounds and effects),
   `rink-camera` (follow, house close-up, zoom and screen mapping), `aim-preview`, `shot-call`
-  (names the shot being played), `team-identity` (clubs, rosters, rotation), `skills-drills`.
+  (names the shot being played), `team-identity` (clubs, rosters, rotation), `skills-drills`,
+  `sweep-talk` (the sweepers' calls and the verdict on each stone).
 - `input/`: `input-devices` (raw keys, mouse, wheel), `player-controls` (what they mean at each
   moment), `menu-layout`.
 - `render/`: `scene-renderer` (layer order), `ice-sheet`, `night-lighting` (lantern pools, glints,
@@ -311,12 +355,12 @@ look in the sections above describe the earlier white sheet where they differ fr
   `sheet-minimap`, `control-panel`, `end-review`, `menu-screens`, `ui-kit`, `canvas-surface`.
 - `audio/sound-synth.js`: rumble, broom strokes, granite clacks, release, thuds, warnings,
   chimes, cheers.
-- `screenshot-scenes.js`: `?shot=cover|aim|guard|drill|sweep|end&seed=N` plays a real 8-end match or
-  skills challenge (the Ravens AI against a Loons autopilot that uses the same planner and sweep
-  controller) until that moment, then sets `window.__shotReady`. `?shot=title` and `?shot=help`
-  paint the menu and the guide.
+- `screenshot-scenes.js`: `?shot=cover|aim|guard|drill|delivery|sweep|end&seed=N` plays a real
+  8-end match or skills challenge (the Ravens AI against a Loons autopilot that uses the same
+  planner and sweep controller) until that moment, then sets `window.__shotReady`. `?shot=title`
+  and `?shot=help` paint the menu and the guide.
 
-The game is 41 source files (index.html and 40 modules), 7,443 lines and 308,545 bytes in all.
+The game is 42 source files (index.html and 41 modules), 7,780 lines and 326,953 bytes in all.
 `tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -454,8 +498,36 @@ The game is 41 source files (index.html and 40 modules), 7,443 lines and 308,545
     `e2f66d7a…c163`, 1,225,701 bytes, under the 1.5 MiB cap; 41 source files, 308,545 bytes;
     4 images). The text stops at its cap with 16 files (146,795 bytes) left out. The last file
     shown, partly, is still `rink-surroundings`.
+- **At the close of round 2** (2026-12-31; these figures replace the screenshot and gate
+  figures above):
+  - Syntax: `node --check` passes on every module. The scan of `game/` finds no URLs, fetches,
+    sockets or symlinks.
+  - Play unchanged: `node tools/simulate-matches.mjs 3 provincial` matches the recorded baseline
+    line for line (13 ends, hammer 10 / steals 2 / blanks 1, the same 208 calls); only the
+    planning time differs. `tune-physics` gives the same figures (2.202 m/s, 28.7 s, curl 1.13 m,
+    6.06 m farther swept, hits within 1 mm). The only change outside the session and renderers is
+    `export` on the sweep controller's `closestApproach`, which sweep-talk reuses.
+  - Sweepers' talk, headless (a scratch script playing two AI-vs-AI ends through the session): the
+    calls agree with what the AI sweepers did. "LIGHT · BRUSH!" came 10 times, always with the
+    brooms down. "HEAVY · OFF!" came 6 times, always with them up. "LINE'S GOOD" came 29 times,
+    28 with them up. The 26 verdicts read as expected: draw weights from right on to 0.7 m
+    off, one guard 1.5 m heavy, weight and line always reported apart; hits "ON TARGET · REMOVED";
+    one "MISSED · 0.4 m NARROW"; and two "CAUGHT A STONE".
+  - Play-test (seed 5, 1280x720): **passed** in 714 s, 40 checks ok, 16 Loons stones, 2 ends (a
+    blank, then Ravens 2), rematch started, no page problems. Its frames show the sweepers' calls
+    in real play (a release "a touch light" followed by "LIGHT · BRUSH!") and the SPEED tag.
+  - Modes test (seed 7): **passed**. Draw 18, Takeout 31, Come-Around 20 (the same cards as
+    before), and a hotseat match of 3–1 (lines 3-0, 0-1) with all 32 stones thrown by the players.
+  - Screenshots: `1-cover.jpg` 212,893 bytes (`712af06e…26cd`), `2-delivery.jpg` 217,001
+    (`65d9b41f…acd`), `3-title.jpg` 175,406 (`892a7e3e…1270`), `4-end.jpg` 177,577
+    (`16c4b8c7…9bff`), all under 256 KiB. Two captures were byte-identical. The old `2-aim.jpg`
+    and `3-sweep.jpg` were deleted, since the gate takes every file in `screenshots/`. A
+    contact sheet confirmed that the three small cells read as three different scenes.
+  - Gate: two runs from a fresh `out/` gave byte-identical output (47 files; dossier
+    `a8aac469…f2bb`, 1,212,206 bytes; 42 source files, 326,953 bytes; 4 images). The text stops
+    at its cap with 17 files (165,188 bytes) left out. The last file shown, partly, is `scoreboard`.
 
-## Known weaknesses (honest list after contest round 2 and the visual identity pass)
+## Known weaknesses (honest list at the close of round 2)
 
 - In the wide view mid-sheet, the snowbanks beyond the boards are still white. They read as snow
   against the black ice, but they are the one bright band left from the old look.
@@ -465,19 +537,19 @@ The game is 41 source files (index.html and 40 modules), 7,443 lines and 308,545
 - The dark ice relies on glow and screen blending. On a dim or low-contrast display the eight-foot
   and the ice are close in value; the ring edges and stone glows are what separate them.
 
-- **The dossier text still cannot hold the whole game.** The source is about 308 KB and the text
-  stops at 160 KiB, so 16 files (146,795 bytes) are left out, now including the new
-  `festival-lanterns`. The dossier names none of them; it gives only a count. (An earlier note
-  here said the judge sees an outline of every file. That was wrong: the dossier has a file count
-  and the text, nothing more.) The new import order puts in
-  index.html, main.js, the scene renderer, the whole match session and rules, physics, the AI
-  planner, evaluator and skip styles, rosters, the skills drills, the camera, and the ice, ui-kit,
-  curler, rule-overlay and scoreboard renderers (the black-ice house and the portraits are in
-  these), plus the first 34 of the surroundings' 320 lines. Left out: festival-lanterns,
-  stone-sprites, shot-guides, night-lighting, end-review, menu-screens, control-panel,
-  ice-effects, sheet-minimap, frame-stepper, the input files, canvas-surface, sound-synth and
-  screenshot-scenes. Fitting everything would mean stripping comments or merging files until
-  they no longer read well, so that was not done.
+- **The dossier text still cannot hold the whole game.** The source is about 327 KB and the text
+  stops at 160 KiB, so 17 files (165,188 bytes) are left out. The dossier names none of them; it
+  gives only a count. (An earlier note here said the judge sees an outline of every file. That
+  was wrong: the dossier has a file count and the text, nothing more.) To make up for that,
+  `main.js` now opens with a summary of the game, modes, skips, rules and folders. The import
+  order puts in index.html, main.js, the scene renderer, the whole match session (with
+  `sweep-talk`) and rules, physics, the AI planner, evaluator and skip styles, rosters, the skills
+  drills, the camera, and the ice, ui-kit, curler and rule-overlay renderers (the black-ice house
+  and the portraits are in these), plus the first 131 of the scoreboard's 333 lines. Left out:
+  rink-surroundings, festival-lanterns, stone-sprites, shot-guides, night-lighting, end-review,
+  menu-screens, control-panel, ice-effects, sheet-minimap, frame-stepper, the input files,
+  canvas-surface, sound-synth and screenshot-scenes. Fitting everything would mean stripping
+  comments or merging files until they no longer read well, so that was not done.
 - Curler distinctness reads at 1280x720 and on the 768 px cover (different toque colours). In the
   256 px cells it comes down to a few pixels of colour. Names appear only as HUD text.
 - A Come-Around guard sits across one turn's path, so picking the open turn and the right weight
@@ -490,8 +562,14 @@ The game is 41 source files (index.html and 40 modules), 7,443 lines and 308,545
 - Ends are 2, 4, 6 or 8; there is no 10-end option.
 - Close up, the sheet's outer 0.4 m on each side and the lantern posts are out of frame. The
   camera eases out when a stone or the broom goes there.
-- The title screen (now with every option on it) is still not one of the four screenshots, and
-  the WebAudio sound design is invisible to a judge who only sees stills and source.
+- The title screenshot shows the match options (modes, skips, levels, ends). The three drills
+  appear there only as the *Skills challenge* mode, because the drill row replaces the length row
+  only once that mode is picked, and in that mode the skip rows are greyed out, which reads worse.
+- `2-delivery.jpg` is the wide follow view: about 13.6 m of sheet around the running stone, not
+  the whole 45 m sheet (at that scale a stone would be 4 px). The minimap shows the whole sheet.
+- The sweepers judge the unswept forecast against fixed slack (0.35 m of weight, 0.3 m of
+  line). On a hit they call only the line, not whether the pace is enough to remove the stone.
+- The WebAudio sound design is invisible to a judge who only sees stills and source.
 
 ## Screenshot tooling notes (what failed and what worked)
 

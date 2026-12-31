@@ -6,6 +6,7 @@
 //   aim   - the Loons calling a shot: the skip's call and its curling path on the ice
 //   guard - an early stone of an end, the free guard zone marked on the ice
 //   drill - the Come-Around challenge half played: the card, the ring points, the next call
+//   delivery - mid-sheet in the wide view, a Loons draw running, its speed and a sweeper's call
 //   sweep - a Loons takeout under the brooms against Corvin Hale (the hitter), as it strikes
 //   end   - the measure at the end of an end, the score being announced
 // The autopilot asks its skip for every call (as a player pressing T would), so the call plate
@@ -47,7 +48,8 @@ const SCENES = {
   cover: {
     target: (s) => s.match.endNumber >= 2 && s.match.throwIndex >= 9 && busyHouse(s, 6),
     openDraw: true,
-    light: 0.992,
+    // Light enough that the sweepers' read agrees with the skip's HURRY HARD.
+    light: 0.979,
     // The brooms go down where the house view begins, so the whole swept lane is on screen.
     sweepFrom: 32,
     // Brooms down at the top of the house with pace still on the stone, ideally just as the skip calls.
@@ -71,6 +73,18 @@ const SCENES = {
     start: { mode: 'skills', drill: 'comeAround' },
     target: (s) => s.drill.scores.length >= 4 && s.drill.scores.filter((points) => points > 0).length >= 2,
     stopInAim: true,
+  },
+  delivery: {
+    // Later in the match, so the linescore has a few ends on it; a draw thrown a touch light.
+    target: (s) => s.match.endNumber >= 3 && s.match.throwIndex >= 4,
+    openDraw: true,
+    light: 0.975,
+    // Between the hog lines, a moment after a sweeper has made a call.
+    done: (s, target) => {
+      if (!target || s.phase !== PHASE.RUN || s.active.team !== 0 || !s.sweeperCall) return false;
+      const age = s.clock - s.sweeperCall.time;
+      return s.active.x >= 19 && s.active.x <= 27 && age > 0.15 && age < 0.7;
+    },
   },
   sweep: {
     start: { ...MATCH, skip: 'hitter' },

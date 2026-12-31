@@ -279,7 +279,12 @@ export function drawStoneStreak(ctx, x, y, r, vx, vy, alpha = 1) {
 /** Each club's lantern light, glowing on the black ice under its stones. */
 const STONE_GLOW = ['255,201,74', '255,63,94'];
 
-export function drawStone(ctx, x, y, r, team, angle, alpha = 1) {
+/**
+ * One stone at screen (x, y). `glow` sets the pool of club light under it: 1 for a stone at rest
+ * on the menus, more for the stone in play (it should be the brightest thing on the ice), less for
+ * stones already at rest in a match.
+ */
+export function drawStone(ctx, x, y, r, team, angle, alpha = 1, glow = 1) {
   const { bodies, shadow, contact, highlight } = ensureSprites();
   const scale = r / BODY_RADIUS;
   const size = SPRITE_SIZE * scale;
@@ -287,13 +292,14 @@ export function drawStone(ctx, x, y, r, team, angle, alpha = 1) {
   ctx.globalAlpha = alpha;
   // The stone sits in a pool of its club's light, so the teams read apart at any size.
   ctx.globalCompositeOperation = 'screen';
-  const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.6);
-  glow.addColorStop(0, `rgba(${STONE_GLOW[team]},0.75)`);
-  glow.addColorStop(0.35, `rgba(${STONE_GLOW[team]},0.3)`);
-  glow.addColorStop(1, `rgba(${STONE_GLOW[team]},0)`);
-  ctx.fillStyle = glow;
+  const reach = r * (1.6 + glow);
+  const pool = ctx.createRadialGradient(x, y, r * 0.8, x, y, reach);
+  pool.addColorStop(0, `rgba(${STONE_GLOW[team]},${Math.min(1, 0.75 * glow).toFixed(3)})`);
+  pool.addColorStop(0.35, `rgba(${STONE_GLOW[team]},${Math.min(0.6, 0.3 * glow).toFixed(3)})`);
+  pool.addColorStop(1, `rgba(${STONE_GLOW[team]},0)`);
+  ctx.fillStyle = pool;
   ctx.beginPath();
-  ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+  ctx.arc(x, y, reach, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(shadow, x - size * 0.62 + r * 0.24, y - size * 0.62 + r * 0.32, size * 1.24, size * 1.24);

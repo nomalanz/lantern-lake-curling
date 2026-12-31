@@ -14,6 +14,7 @@ import { DEFAULT_STYLE, SKIP_STYLES, styledLevel } from '../ai/skip-styles.js';
 import { decideSweep, forecastStone } from '../ai/sweep-controller.js';
 import { aimAngle, aimKey, computeAimPreview } from './aim-preview.js';
 import { nameShotCall } from './shot-call.js';
+import { judgeThrow, markForThrow, sweepersCall } from './sweep-talk.js';
 import { DRILLS, DRILL_STONES, createDrill, scoreDrillStone, setUpDrillStone } from './skills-drills.js';
 import { TEAMS, crewForStone } from './team-identity.js';
 
@@ -42,6 +43,9 @@ const AI_MIN_THINK = 1.2;
 const PLAN_BUDGET_MS = 7;
 const SWEEP_RAMP = 6;
 const SWEEP_CALLS = ['HARD!', 'HURRY HARD!', 'KEEP GOING!', 'SWEEP!'];
+/** The sweepers hold a call this long before changing it, and repeat one that still stands. */
+const SWEEPER_HOLD = 0.9;
+const SWEEPER_REPEAT = 2.6;
 
 const BUTTON_WEIGHT = weightForStopX(SHEET.farTeeX);
 
@@ -92,6 +96,10 @@ export function createSession(seed) {
     events: [],
     notice: null,
     callout: null,
+    /** The running throw's mark, the sweepers' latest call on it, and the verdict once it stops (see sweep-talk). */
+    mark: null,
+    sweeperCall: null,
+    verdict: null,
     releaseNote: '',
     endResult: null,
     lie: null,
@@ -136,6 +144,7 @@ export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4
   state.endTrails = [];
   state.lie = null;
   state.endResult = null;
+  state.verdict = null;
   resetThrowState(state);
   enterPhase(state, PHASE.TOSS);
   if (mode === 'skills') {
@@ -197,6 +206,8 @@ function resetThrowState(state) {
   state.sweepLevel = 0;
   state.sweptAny = false;
   state.sweepGuide = null;
+  state.mark = null;
+  state.sweeperCall = null;
   state.trail = [];
   state.previewKey = '';
   state.preview = null;
@@ -222,6 +233,13 @@ export function requestHint(state) {
   const team = thrower(state);
   const stone = rules.nextStoneFor(state.match, team);
   state.hintJob = beginShotPlan(state.match.stones, stone.id, throwContext(state, team), AI_LEVELS.champion, createSeededRandom(state.seed + state.match.throwIndex * 31 + state.match.endNumber * 977));
+}
+
+/** Whether the aim is still the one `plan` set (the player took the skip's call without changing it). */
+function aimFollowsPlan(aim, plan) {
+  if (!plan) return false;
+  const broom = broomForShot(plan.angle);
+  return aim.spin === plan.spin && Math.hypot(aim.broom.x - broom.x, aim.broom.y - broom.y) < 0.01 && Math.abs(aim.weight - weightForSpeed(plan.deliverSpeed)) < 0.25;
 }
 
 function applyPlanToAim(aim, plan) {
@@ -296,6 +314,12 @@ function beginDelivery(state, speed, angle, spin) {
   state.releaseNote = state.humans[team] ? describeRelease(weightShare, lineShift, spin) : '';
   // The call plate keeps naming the shot while the stone runs.
   state.call = { team, ...nameShotCall(state.humans[team] ? state.hint : state.plan, state.aim[team], TEAMS[1 - team].name) };
+  // What the sweepers will judge it against: the AI's plan, the skip's call if the player threw it
+  // as called, or else the path the player released on.
+  const called = state.humans[team] ? (aimFollowsPlan(state.aim[team], state.hint) ? state.hint : null) : state.plan;
+  state.mark = markForThrow(called, state.preview, match.stones);
+  state.sweeperCall = null;
+  state.verdict = null;
   state.trail = [];
   state.trailTimer = 0;
   state.sweepLevel = 0;
@@ -358,6 +382,20 @@ function updateSweeping(state, dt, game, intents) {
   }
 }
 
+/** The sweepers read the forecast against the mark; a sweeper of the running club calls it. */
+function updateSweeperCall(state) {
+  const stone = state.active;
+  const said = stone.moving && stone.inPlay && stone.x < SHEET.farBackX ? sweepersCall(state.mark, state.sweepGuide, stone, state.match.stones) : null;
+  if (!said) return;
+  const last = state.sweeperCall;
+  const age = last ? state.clock - last.time : Infinity;
+  const same = last !== null && last.text === said.text;
+  if (age < (same ? SWEEPER_REPEAT : SWEEPER_HOLD)) return;
+  const turn = last ? last.turn + (same ? 0 : 1) : 0;
+  const sweepers = crewFor(state, stone).sweepers;
+  state.sweeperCall = { ...said, team: stone.team, who: sweepers[turn % 2].short, turn, time: state.clock };
+}
+
 function updateRun(state, dt, intents) {
   const game = dt * TIME_SCALE * (state.fastForward ? FAST_FORWARD : 1);
   const stones = state.match.stones;
@@ -379,6 +417,7 @@ function updateRun(state, dt, intents) {
   if (state.guideTimer <= 0) {
     state.sweepGuide = state.active.moving && state.active.inPlay ? forecastStone(state.active) : null;
     state.guideTimer = 0.12;
+    updateSweeperCall(state);
   }
   for (const event of state.events) {
     if (event.type === 'out' && !event.noticed) {
@@ -409,6 +448,8 @@ function settleThrow(state) {
     const result = scoreDrillStone(state.drill, match.stones, stone);
     if (!violation) showNotice(state, result.points > 0 ? `+${result.points}` : 'NO SCORE', result.text, result.points > 0 ? 'gold' : 'quiet', 2);
   }
+  const cells = judgeThrow(state.mark, stone, match.stones, state.trail);
+  state.verdict = cells ? { cells, team: stone.team, stoneId: stone.id, time: state.clock } : null;
   state.endTrails.push({ team: stone.team, points: state.trail });
   state.lie = describeLie(match.stones);
   state.sweepGuide = null;
