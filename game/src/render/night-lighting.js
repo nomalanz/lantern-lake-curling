@@ -1,78 +1,82 @@
 // The night's light on the ice: warm, flickering pools thrown by each lantern post along the
-// boards, each lantern's reflection lying in a long soft column across the polished sheet with a
-// glint near the boards, and a midnight vignette that gathers the eye to the middle of the view.
-// The pools and reflections are painted over the sheet in the zoomed view, the vignette on screen.
+// boards, each lantern's reflection lying in a long soft column across the polished tilted sheet
+// with a glint near the boards, and a midnight vignette that gathers the eye to the middle of the
+// view. Pools and reflections draw directly in the tilted projection; the vignette sits on screen.
 import { SHEET } from '../core/sheet-geometry.js';
-import { SCREEN, VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { SCREEN, TILT_COS, VIEW, projectPoint, traceIceQuad } from '../game/rink-camera.js';
 import { LANTERN_OFFSET, lanternPostXs } from './rink-surroundings.js';
 
 const POOL_REACH = 2.5;
 /** Half the length of a lantern's reflection column, in metres: it fades before the centre line. */
-const COLUMN_REACH = 0.8;
+const COLUMN_REACH = 0.85;
 
-/** Warm light from every lantern in view, lying on the ice and fading toward the centre line. */
+/** Warm light from every lantern in view, lying on the tilted ice and fading toward the centre line. */
 export function drawLanternPools(ctx, camera, time) {
-  const top = worldToScreenY(-SHEET.halfWidth);
-  const bottom = worldToScreenY(SHEET.halfWidth);
-  const reach = POOL_REACH * VIEW.scale;
+  const far = projectPoint(camera, camera.x, -SHEET.halfWidth, 0);
+  const near = projectPoint(camera, camera.x, SHEET.halfWidth, 0);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(worldToScreenX(camera, 0), top, SHEET.length * VIEW.scale, bottom - top);
+  traceIceQuad(ctx, camera);
   ctx.clip();
   // The night settles on the ice first, deeper toward the boards, so the lantern light shows on it.
-  const night = ctx.createLinearGradient(0, top, 0, bottom);
-  night.addColorStop(0, 'rgba(2,6,18,0.35)');
+  const night = ctx.createLinearGradient(0, far.y, 0, near.y);
+  night.addColorStop(0, 'rgba(2,6,18,0.38)');
   night.addColorStop(0.3, 'rgba(2,6,18,0)');
   night.addColorStop(0.7, 'rgba(2,6,18,0)');
-  night.addColorStop(1, 'rgba(2,6,18,0.35)');
+  night.addColorStop(1, 'rgba(2,6,18,0.38)');
   ctx.fillStyle = night;
-  ctx.fillRect(0, top, SCREEN.width, bottom - top);
+  ctx.fillRect(0, far.y - 4, SCREEN.width, near.y - far.y + 8);
   // Lantern light adds to the dark glass rather than painting over it.
   ctx.globalCompositeOperation = 'screen';
-  const columnReach = COLUMN_REACH * VIEW.scale;
   for (const x of lanternPostXs(camera)) {
-    const px = worldToScreenX(camera, x);
-    if (px < -reach || px > SCREEN.width + reach) continue;
     for (const side of [-1, 1]) {
-      const py = worldToScreenY(side * LANTERN_OFFSET);
+      const base = projectPoint(camera, x, side * LANTERN_OFFSET, 0);
+      const reach = POOL_REACH * base.scale;
+      if (base.x < -reach || base.x > SCREEN.width + reach) continue;
       const flicker = 0.88 + 0.08 * Math.sin(time * 7 + x * 3 + side) + 0.04 * Math.sin(time * 17.3 + x);
-      // A broad warm wash...
-      const pool = ctx.createRadialGradient(px, py, 6, px, py, reach);
-      pool.addColorStop(0, `rgba(255,168,72,${0.55 * flicker})`);
+      // A broad warm wash flattened onto the tilted ice plane.
+      ctx.save();
+      ctx.translate(base.x, base.y);
+      ctx.scale(1, TILT_COS);
+      const pool = ctx.createRadialGradient(0, 0, 6, 0, 0, reach);
+      pool.addColorStop(0, `rgba(255,168,72,${0.56 * flicker})`);
       pool.addColorStop(0.3, `rgba(255,170,80,${0.3 * flicker})`);
       pool.addColorStop(0.62, `rgba(255,176,96,${0.1 * flicker})`);
       pool.addColorStop(1, 'rgba(255,176,96,0)');
       ctx.fillStyle = pool;
-      ctx.fillRect(px - reach, py - reach, reach * 2, reach * 2);
-      // ...the lantern's reflection, a long amber column laid across the polished sheet with a
-      // bright thread down its middle...
-      const columnY = py - side * columnReach;
-      for (const [width, inner, outer] of [
-        [0.3, `rgba(255,178,86,${0.42 * flicker})`, 'rgba(255,178,86,0)'],
-        [0.08, `rgba(255,238,196,${0.7 * flicker})`, 'rgba(255,238,196,0)'],
+      ctx.fillRect(-reach, -reach, reach * 2, reach * 2);
+      ctx.restore();
+
+      // The lantern's reflection: an amber column stretching from the board toward the centre line.
+      const colCenter = projectPoint(camera, x, side * (LANTERN_OFFSET - COLUMN_REACH), 0);
+      const colRx = 0.24 * colCenter.scale;
+      const colRy = COLUMN_REACH * TILT_COS * colCenter.scale;
+      for (const [widthShare, inner, outer] of [
+        [1, `rgba(255,178,86,${0.44 * flicker})`, 'rgba(255,178,86,0)'],
+        [0.27, `rgba(255,238,196,${0.72 * flicker})`, 'rgba(255,238,196,0)'],
       ]) {
-        const column = ctx.createRadialGradient(px, columnY, 0, px, columnY, columnReach);
+        ctx.save();
+        ctx.translate(colCenter.x, colCenter.y);
+        ctx.scale((colRx * widthShare) / colRy, 1);
+        const column = ctx.createRadialGradient(0, 0, 0, 0, 0, colRy);
         column.addColorStop(0, inner);
         column.addColorStop(1, outer);
         ctx.fillStyle = column;
-        ctx.save();
-        ctx.translate(px, columnY);
-        ctx.scale(width, 1);
-        ctx.translate(-px, -columnY);
-        ctx.fillRect(px - columnReach, columnY - columnReach, columnReach * 2, columnReach * 2);
+        ctx.fillRect(-colRy, -colRy, colRy * 2, colRy * 2);
         ctx.restore();
       }
-      // ...and its glint stretched across the ice toward the viewer's eye.
-      const glintY = py - side * 0.55 * VIEW.scale;
-      const glint = ctx.createRadialGradient(px, glintY, 2, px, glintY, 0.7 * VIEW.scale);
-      glint.addColorStop(0, `rgba(255,236,190,${0.38 * flicker})`);
+
+      // And its glint near the inner face of the board.
+      const glintAt = projectPoint(camera, x, side * (LANTERN_OFFSET - 0.55), 0);
+      const glintR = 0.7 * glintAt.scale;
+      ctx.save();
+      ctx.translate(glintAt.x, glintAt.y);
+      ctx.scale(0.45, TILT_COS);
+      const glint = ctx.createRadialGradient(0, 0, 2, 0, 0, glintR);
+      glint.addColorStop(0, `rgba(255,236,190,${0.4 * flicker})`);
       glint.addColorStop(1, 'rgba(255,220,160,0)');
       ctx.fillStyle = glint;
-      ctx.save();
-      ctx.translate(px, glintY);
-      ctx.scale(0.42, 1);
-      ctx.translate(-px, -glintY);
-      ctx.fillRect(px - 0.7 * VIEW.scale, glintY - 0.7 * VIEW.scale, 1.4 * VIEW.scale, 1.4 * VIEW.scale);
+      ctx.fillRect(-glintR, -glintR, glintR * 2, glintR * 2);
       ctx.restore();
     }
   }

@@ -1,12 +1,13 @@
-// The overhead camera: the sheet runs left to right across the screen, and the camera glides along
-// it, starting at the hack for the delivery and following the running stones down the ice. At the
-// house it moves in close: it zooms as far as it can (up to CLOSE_ZOOM) while every stone in play,
-// and the skip's broom while a shot is called, stays in view, and eases back out when a stone or
-// the broom heads for the side boards. Z switches the close-up off and on.
+// The gently tilted 2.5D camera: looking down across the sheet from the near (bottom) side at
+// CAMERA_TILT_DEG off straight overhead (56° elevation above the ice), with gentle pinhole
+// perspective so the far board converges subtly, house rings read as ellipses, and stones, boards,
+// lanterns and curlers show height and depth. The camera glides along x from the hack to the
+// house and zooms in close up to CLOSE_ZOOM while every stone in play (and the skip's broom while
+// calling a shot) stays in view. Z switches the close-up off and on.
 //
-// Two mappings: worldToScreenX/Y give the sheet view before the zoom, which the world layers draw
-// in under one canvas transform (applyZoom); worldToScreen gives the final screen point, for
-// labels drawn on top at their normal size and for pointing at the sheet.
+// projectPoint(camera, x, y, z) maps world metres (with elevation z above the ice) directly to
+// logical screen pixels plus the local px/m scale; worldToScreen and screenToWorld are exact
+// closed-form inverses on the ice plane (z = 0).
 import { SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { PHASE, thrower } from './match-session.js';
 
@@ -14,6 +15,15 @@ import { PHASE, thrower } from './match-session.js';
 export const SCREEN = Object.freeze({ width: 1280, height: 720 });
 /** Where the sheet sits on screen: its centre line and how many pixels a metre is at zoom 1. */
 export const VIEW = Object.freeze({ centerX: 640, centerY: 378, scale: 94, top: 112, bottom: 646 });
+
+/** Camera tilt from straight overhead (degrees): 34° off zenith = 56° elevation above the ice. */
+export const CAMERA_TILT_DEG = 34;
+export const CAMERA_TILT = (CAMERA_TILT_DEG * Math.PI) / 180;
+export const TILT_COS = Math.cos(CAMERA_TILT);
+export const TILT_SIN = Math.sin(CAMERA_TILT);
+/** Virtual distance from camera eye to focus point (metres) driving perspective convergence. */
+export const CAMERA_DIST = 14;
+const PERSP = TILT_SIN / CAMERA_DIST;
 
 const HOUSE_VIEW_X = 38.95;
 const HACK_VIEW_X = 7.4;
@@ -25,41 +35,68 @@ const WIDE_TEE_X = (SHEET.farTeeX - HOUSE_VIEW_X) * VIEW.scale + VIEW.centerX;
 const CLOSE_TEE_X = 850;
 /** How much ice must show around a framed stone, in metres, and the screen margins kept clear. */
 const STONE_ROOM = STONE_RADIUS + 0.08;
-const EDGE = { side: 10, top: 4 };
+const EDGE = { side: 10, top: 6 };
 const ZOOM_RATE = { follow: 2.4, settle: 1.8 };
 
 export function createCamera() {
   return { x: HOUSE_VIEW_X, zoom: 1, closeUp: true, shake: 0 };
 }
 
-export function worldToScreenX(camera, x) {
-  return (x - camera.x) * VIEW.scale + VIEW.centerX;
+/**
+ * Project world point (x, y, z) in metres (z = elevation above the ice) to logical screen pixels
+ * `{ x, y, scale, persp }`, where `scale` is local pixels per metre at that depth.
+ */
+export function projectPoint(camera, x, y, z = 0) {
+  const denom = Math.max(0.2, 1 - (y * TILT_SIN + z * TILT_COS) / CAMERA_DIST);
+  const persp = 1 / denom;
+  const scale = VIEW.scale * camera.zoom * persp;
+  return {
+    x: VIEW.centerX + (x - camera.x) * scale,
+    y: VIEW.centerY + (y * TILT_COS - z * TILT_SIN) * scale,
+    scale,
+    persp,
+  };
 }
 
-export function worldToScreenY(y) {
-  return y * VIEW.scale + VIEW.centerY;
+/** Final screen position of world point (x, y, z). */
+export function worldToScreen(camera, x, y, z = 0) {
+  const p = projectPoint(camera, x, y, z);
+  return { x: p.x, y: p.y };
 }
 
-/** Scale the canvas about the view's centre so the sheet view below appears at the camera's zoom. */
-export function applyZoom(ctx, camera) {
-  ctx.translate(VIEW.centerX, VIEW.centerY);
-  ctx.scale(camera.zoom, camera.zoom);
-  ctx.translate(-VIEW.centerX, -VIEW.centerY);
-}
-
-/** A point in the sheet view (before the zoom) as it lands on screen. */
-export function zoomedPoint(camera, px, py) {
-  return { x: VIEW.centerX + (px - VIEW.centerX) * camera.zoom, y: VIEW.centerY + (py - VIEW.centerY) * camera.zoom };
-}
-
-/** Final screen position of world point (x, y). */
-export function worldToScreen(camera, x, y) {
-  return zoomedPoint(camera, worldToScreenX(camera, x), worldToScreenY(y));
-}
-
+/** Exact inverse of worldToScreen on the ice plane (z = 0). */
 export function screenToWorld(camera, sx, sy) {
   const k = VIEW.scale * camera.zoom;
-  return { x: (sx - VIEW.centerX) / k + camera.x, y: (sy - VIEW.centerY) / k };
+  const qx = (sx - VIEW.centerX) / k;
+  const qy = (sy - VIEW.centerY) / k;
+  const denom = Math.max(0.15, TILT_COS + qy * PERSP);
+  const y = qy / denom;
+  const persp = denom / TILT_COS;
+  return { x: camera.x + qx / persp, y };
+}
+
+/** Trace a horizontal circle on elevation plane `z` through perspective projection. */
+export function traceWorldCircle(ctx, camera, cx, cy, r, z = 0, segments = 64, anticlockwise = false) {
+  for (let i = 0; i <= segments; i += 1) {
+    const a = ((anticlockwise ? segments - i : i) / segments) * Math.PI * 2;
+    const p = projectPoint(camera, cx + Math.cos(a) * r, cy + Math.sin(a) * r, z);
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+}
+
+/** Trace the ice rectangle `[x0..x1, -halfWidth..+halfWidth]` as a projected perspective quad. */
+export function traceIceQuad(ctx, camera, x0 = 0, x1 = SHEET.length, y0 = -SHEET.halfWidth, y1 = SHEET.halfWidth, z = 0) {
+  const tl = projectPoint(camera, x0, y0, z);
+  const tr = projectPoint(camera, x1, y0, z);
+  const br = projectPoint(camera, x1, y1, z);
+  const bl = projectPoint(camera, x0, y1, z);
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
+  ctx.lineTo(br.x, br.y);
+  ctx.lineTo(bl.x, bl.y);
+  ctx.closePath();
 }
 
 function teeScreenX(zoom) {
@@ -73,13 +110,16 @@ function houseCameraX(zoom) {
 
 /** Whether every point (world metres, each with the room it needs around it) is on screen at `zoom`. */
 function framesAll(points, zoom) {
-  const k = VIEW.scale * zoom;
-  const tee = teeScreenX(zoom);
-  const halfHeight = (VIEW.bottom - VIEW.top) / 2 - EDGE.top;
+  const probe = { x: houseCameraX(zoom), zoom };
+  const topLimit = VIEW.top + EDGE.top;
+  const bottomLimit = VIEW.bottom - EDGE.top;
   for (const p of points) {
-    if ((Math.abs(p.y) + p.room) * k > halfHeight) return false;
-    const sx = tee + (p.x - SHEET.farTeeX) * k;
-    if (sx - p.room * k < EDGE.side || sx + p.room * k > SCREEN.width - EDGE.side) return false;
+    const far = projectPoint(probe, p.x, p.y - p.room, 0.22);
+    const near = projectPoint(probe, p.x, p.y + p.room, 0);
+    const left = projectPoint(probe, p.x - p.room, p.y, 0);
+    const right = projectPoint(probe, p.x + p.room, p.y, 0);
+    if (far.y < topLimit || near.y > bottomLimit) return false;
+    if (left.x < EDGE.side || right.x > SCREEN.width - EDGE.side) return false;
   }
   return true;
 }

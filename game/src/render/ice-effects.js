@@ -1,7 +1,7 @@
 // Short-lived marks and particles on the ice, in world metres: the scratchy brush marks a
 // sweeper's pad leaves, frost thrown up by the brushes, chips and a ring of light where two stones
 // crack together, a puff of snow where the thrower lets go, and a ripple where a stone comes to rest.
-import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { TILT_COS, projectPoint, traceWorldCircle, worldToScreen } from '../game/rink-camera.js';
 
 const MARK_LIFE = 9;
 const MAX_MARKS = 2400;
@@ -97,31 +97,29 @@ export function updateIceEffects(effects, dt) {
   effects.ripples = effects.ripples.filter((ripple) => ripple.age < RIPPLE_LIFE);
 }
 
-/** Settle rings, under the stones: two thin rings spreading and fading where a stone stopped. */
+/** Settle rings, under the stones: two thin ellipses spreading and fading on the tilted ice. */
 export function drawSettleRipples(ctx, camera, effects) {
   if (effects.ripples.length === 0) return;
   ctx.save();
   for (const ripple of effects.ripples) {
     const t = ripple.age / RIPPLE_LIFE;
-    const x = worldToScreenX(camera, ripple.x);
-    const y = worldToScreenY(ripple.y);
-    const base = 0.15 * VIEW.scale;
     for (const [lag, width] of [
       [0, 2.2],
       [0.18, 1.2],
     ]) {
       const k = Math.max(0, t - lag) / (1 - lag);
       if (k <= 0) continue;
+      const rM = 0.15 * (1.05 + k * 1.6);
       ctx.globalAlpha = (1 - k) * 0.55;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = width;
+      ctx.lineWidth = width * camera.zoom;
       ctx.beginPath();
-      ctx.arc(x, y, base * (1.05 + k * 1.6), 0, Math.PI * 2);
+      traceWorldCircle(ctx, camera, ripple.x, ripple.y, rM, 0, 32);
       ctx.stroke();
       ctx.globalAlpha = (1 - k) * 0.25;
       ctx.strokeStyle = 'rgba(60,110,180,1)';
       ctx.beginPath();
-      ctx.arc(x + 0.8, y + 1.2, base * (1.05 + k * 1.6), 0, Math.PI * 2);
+      traceWorldCircle(ctx, camera, ripple.x + 0.01, ripple.y + 0.015, rM, 0, 32);
       ctx.stroke();
     }
   }
@@ -145,8 +143,10 @@ function marksByFade(effects) {
 function strokeMarks(ctx, camera, marks, offsetY = 0) {
   ctx.beginPath();
   for (const mark of marks) {
-    ctx.moveTo(worldToScreenX(camera, mark.x1), worldToScreenY(mark.y1) + offsetY);
-    ctx.lineTo(worldToScreenX(camera, mark.x2), worldToScreenY(mark.y2) + offsetY);
+    const a = worldToScreen(camera, mark.x1, mark.y1, 0);
+    const b = worldToScreen(camera, mark.x2, mark.y2, 0);
+    ctx.moveTo(a.x, a.y + offsetY);
+    ctx.lineTo(b.x, b.y + offsetY);
   }
   ctx.stroke();
 }
@@ -154,18 +154,19 @@ function strokeMarks(ctx, camera, marks, offsetY = 0) {
 /** Brush marks, under the stones: a frosted scuff with a bright scratch in it and a cool shadow edge. */
 export function drawBrushMarks(ctx, camera, effects) {
   if (effects.marks.length === 0) return;
+  const s = projectPoint(camera, camera.x, 0, 0).scale;
   ctx.save();
   ctx.lineCap = 'round';
   for (const { alpha, marks } of marksByFade(effects)) {
     ctx.strokeStyle = 'rgba(90,135,200,1)';
-    ctx.lineWidth = 0.05 * VIEW.scale;
+    ctx.lineWidth = 0.05 * s * TILT_COS;
     ctx.globalAlpha = 0.16 * alpha;
     strokeMarks(ctx, camera, marks, 1.8);
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.085 * VIEW.scale;
+    ctx.lineWidth = 0.085 * s * TILT_COS;
     ctx.globalAlpha = 0.34 * alpha;
     strokeMarks(ctx, camera, marks);
-    ctx.lineWidth = 0.022 * VIEW.scale + 0.5;
+    ctx.lineWidth = 0.022 * s + 0.5;
     ctx.globalAlpha = 0.7 * alpha;
     strokeMarks(ctx, camera, marks);
   }
@@ -187,66 +188,69 @@ function glint(ctx, x, y, size) {
   ctx.fill();
 }
 
-/** Frost, chips and flashes, over the stones. */
+/** Frost, chips and flashes, lifted slightly above the tilted ice plane. */
 export function drawIceParticles(ctx, camera, effects) {
   ctx.save();
   for (const flash of effects.flashes) {
     const t = flash.age / flash.life;
-    const x = worldToScreenX(camera, flash.x);
-    const y = worldToScreenY(flash.y);
+    const p = projectPoint(camera, flash.x, flash.y, 0.09);
+    const z = camera.zoom;
     ctx.globalAlpha = (1 - t) * flash.strength;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, 46);
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46 * z);
     glow.addColorStop(0, 'rgba(255,252,232,1)');
     glow.addColorStop(0.35, 'rgba(255,236,180,0.6)');
     glow.addColorStop(1, 'rgba(255,220,150,0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y, 46, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 46 * z, 0, Math.PI * 2);
     ctx.fill();
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, TILT_COS);
     ctx.strokeStyle = 'rgba(8,14,34,0.35)';
-    ctx.lineWidth = 3 * (1 - t) + 3;
+    ctx.lineWidth = (3 * (1 - t) + 3) * z;
     ctx.beginPath();
-    ctx.arc(x, y, 8 + t * 56, 0, Math.PI * 2);
+    ctx.arc(0, 0, (8 + t * 56) * z, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#fff3c4';
-    ctx.lineWidth = 3 * (1 - t) + 1.2;
+    ctx.lineWidth = (3 * (1 - t) + 1.2) * z;
     ctx.stroke();
-    // Spokes of the crack.
-    ctx.lineWidth = 2;
+    ctx.restore();
+    ctx.lineWidth = 2 * z;
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i < 10; i += 1) {
       const a = (i / 10) * Math.PI * 2 + 0.3;
-      const inner = 12 + t * 34;
-      const outer = (i % 2 === 0 ? 26 : 20) + t * 52;
-      ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
-      ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
+      const inner = (12 + t * 34) * z;
+      const outer = ((i % 2 === 0 ? 26 : 20) + t * 52) * z;
+      ctx.moveTo(p.x + Math.cos(a) * inner, p.y + Math.sin(a) * inner * TILT_COS);
+      ctx.lineTo(p.x + Math.cos(a) * outer, p.y + Math.sin(a) * outer * TILT_COS);
     }
     ctx.stroke();
   }
   for (const p of effects.particles) {
     const life = Math.max(0, 1 - p.age / p.life);
-    const x = worldToScreenX(camera, p.x);
-    const y = worldToScreenY(p.y);
-    // A cool shadow under each flake so frost still reads over white ice.
+    const arcZ = 0.04 + Math.sin((p.age / p.life) * Math.PI) * 0.24;
+    const ground = worldToScreen(camera, p.x, p.y, 0);
+    const pt = projectPoint(camera, p.x, p.y, arcZ);
+    const sz = p.size * camera.zoom;
     ctx.fillStyle = 'rgba(40,70,130,1)';
     ctx.globalAlpha = life * 0.22;
     ctx.beginPath();
-    ctx.arc(x + 0.8, y + 1.2, p.size * 0.9, 0, Math.PI * 2);
+    ctx.arc(ground.x + 0.8, ground.y + 1.2, sz * 0.85, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = p.color;
     if (p.size > 2.1) {
-      // The larger flakes twinkle as glints.
       ctx.globalAlpha = life;
-      glint(ctx, x, y, p.size * 0.55);
+      glint(ctx, pt.x, pt.y, sz * 0.55);
     } else {
       ctx.globalAlpha = life * 0.35;
       ctx.beginPath();
-      ctx.arc(x, y, p.size * 1.8, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, sz * 1.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = life;
       ctx.beginPath();
-      ctx.arc(x, y, p.size * 0.8, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, sz * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
   }

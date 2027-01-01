@@ -12,6 +12,7 @@ import { TOUR_NIGHTS } from '../game/match-session.js';
 import { TEAMS, RINK, ROSTERS } from '../game/team-identity.js';
 import { TITLE_ROWS, matchOverButtons, matchOverKind, pauseButtons, titleButtons } from '../input/menu-layout.js';
 import { paintHouse, ICE_COLORS } from './ice-sheet.js';
+import { TILT_COS, TILT_SIN } from '../game/rink-camera.js';
 import { drawLinescore, linescoreWidth } from './scoreboard.js';
 import { drawStone } from './stone-sprites.js';
 import { FONT, UI, card, drawButton, drawLanternGlyph, drawStar, haloText, keycap, ornamentRule, pill, textWidth } from './ui-kit.js';
@@ -187,8 +188,8 @@ function drawTitleCrest(ctx, time) {
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
-  // Centre line and tee line under the paint's neighbours.
-  paintHouse(ctx, cx + 18, cy, k);
+  // Centre line and tee line under the paint's neighbours, echoing the tilted 3D house inside the gold bezel.
+  paintHouse(ctx, cx + 18, cy, k, TILT_COS);
   ctx.fillStyle = 'rgba(169,220,255,0.55)';
   ctx.fillRect(cx - radius, Math.round(cy) - 1, radius * 2, 2);
   ctx.fillRect(Math.round(cx + 18) - 1, cy - radius, 2, radius * 2);
@@ -197,14 +198,14 @@ function drawTitleCrest(ctx, time) {
   lane.addColorStop(0, 'rgba(255,255,255,0.75)');
   lane.addColorStop(1, 'rgba(255,255,255,0.1)');
   ctx.strokeStyle = 'rgba(120,230,255,0.2)';
-  ctx.lineWidth = 30;
+  ctx.lineWidth = 30 * TILT_COS;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(cx - radius - 20, cy - 54);
-  ctx.quadraticCurveTo(cx - 70, cy - 52, cx + 6, cy - 26);
+  ctx.moveTo(cx - radius - 20, cy - 54 * TILT_COS);
+  ctx.quadraticCurveTo(cx - 70, cy - 52 * TILT_COS, cx + 6, cy - 26 * TILT_COS);
   ctx.stroke();
   ctx.strokeStyle = lane;
-  ctx.lineWidth = 16;
+  ctx.lineWidth = 16 * TILT_COS;
   ctx.stroke();
   ctx.strokeStyle = TEAMS[0].handle;
   ctx.lineWidth = 2.5;
@@ -217,8 +218,9 @@ function drawTitleCrest(ctx, time) {
     [98, -60, 0, 5.5],
     [22, 70, 0, 3.3],
     [-112, -6, 1, 4.4],
-  ];
-  for (const [x, y, team, angle] of stones) drawStone(ctx, cx + 18 + x, cy + y, r, team, angle + time * 0.05);
+  ].sort((a, b) => a[1] - b[1]);
+  const crestTilt = { cos: TILT_COS, sin: TILT_SIN };
+  for (const [x, y, team, angle] of stones) drawStone(ctx, cx + 18 + x, cy + y * TILT_COS, r, team, angle + time * 0.05, 1, 1, crestTilt);
   // Vignette inside the window.
   const edge = ctx.createRadialGradient(cx, cy, radius * 0.7, cx, cy, radius);
   edge.addColorStop(0, 'rgba(10,20,50,0)');

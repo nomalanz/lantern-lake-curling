@@ -378,6 +378,65 @@ festival visual identity. Everything remains offline static files with zero netw
 - **Zero physics, AI, or rules changes**: no files under `core/`, `ai/`, or `audio/` were modified.
   `game/src/main.js`'s top summary now describes Lantern Tour, drill stars, and `progress-store.js`.
 
+## Gently tilted 2.5D camera pass (2027-01-01)
+
+To give Lantern Lake a readable tabletop-3D look without losing top-down clarity, the renderer now
+uses a gently tilted pinhole projection:
+
+- **Camera tilt and perspective** (`game/src/game/rink-camera.js`):
+  - `CAMERA_TILT_DEG = 34` degrees off straight overhead (**56° elevation** above the ice plane),
+    giving `TILT_COS = 0.8290` (house rings read as ellipses ~17% flatter vertically, with the near
+    arc subtly larger than the far arc) and `TILT_SIN = 0.5592`.
+  - Virtual eye distance `CAMERA_DIST = 14` m (`PERSP = TILT_SIN / 14 ≈ 0.03994 /m`), yielding a
+    ~1.21× near-to-far perspective width ratio across the 4.75 m sheet.
+  - `projectPoint(camera, x, y, z)` projects world coordinates plus height `z` directly (replacing
+    the old affine `applyZoom` / `worldToScreenX` / `worldToScreenY` split). `worldToScreen` and
+    `screenToWorld` remain exact closed-form inverses on the ice plane (`z = 0`).
+  - Added `traceWorldCircle` and `traceIceQuad` helpers so houses, lines, halos, ripples, guard
+    zone, guides and minimap viewport footprint all follow the same projection.
+  - `framesAll` checks projected screen bounds (including headroom `z = 0.22` m on the far side of
+    stones).
+- **Ice sheet, houses, hacks and boards** (`game/src/render/ice-sheet.js`,
+  `game/src/render/night-lighting.js`):
+  - Houses, north stars, tee/back/hog/centre lines, crest, lantern pools and aurora sheen project
+    onto the tilted plane. Pebble repeats in 24 integer-snapped, non-overlapping perspective strips
+    with continuous world `v` coordinates so frost foreshortens smoothly with no strip seams.
+  - Rubber hacks are 3D prisms (`0.065` m tall). Side and end boards are raised timber boxes
+    (`BOARD_HEIGHT = 0.21` m, `BOARD_THICK = 0.14` m) with vertical plank seams, inner/outer walls,
+    top rails and cast shadows on the ice, split into `drawFarBoard` and `drawNearBoard`.
+- **3D curling stones** (`game/src/render/stone-sprites.js`):
+  - Flattened club glow pools and offset cast/contact shadows lie on the tilted ice.
+  - Cylindrical granite side walls (`STONE_HEIGHT_RATIO = 1.1`) show clipped granite grain, a honed
+    striking band, subtle club-light bounce near the ice, and crisp bottom/shoulder rims.
+  - Tilted top faces keep the speckled granite sprite, team insert ring, fixed highlight, and a
+    raised extruded 3D handle bar with bolt cap. Running wake streaks flatten onto the ice plane.
+  - Title screen crest (`game/src/render/menu-screens.js`) echoes the tilted house and 3D stones
+    inside its circular gold bezel; the help scoring diagram remains flat top-down.
+- **Upright curlers and depth sorting** (`game/src/render/curler-figures.js`,
+  `game/src/render/scene-renderer.js`):
+  - Skip, thrower lunging from the hack, sweepers and celebrating curlers stand upright on the ice
+    with boots, legs, tapered club jackets, sleeves, gloved hands holding diagonal 3D brooms whose
+    pads rest flat on the ice, neck-level scarves (with trailing tails), heads with back-toque and
+    side-profile shading, knitted ribbed toques and pom-poms, and cast shadows. Celebrations lift
+    bodies vertically in `z`.
+  - Stones and curlers merge into a single list depth-sorted by world `y` ascending so nearer
+    figures/stones properly occlude farther ones.
+- **3D surroundings** (`game/src/render/rink-surroundings.js`):
+  - Far and near standing iron lantern posts (`0.88` m far, `0.56` m near) have cast shadows,
+    tapered poles, 4-pane glass cages, pitched pyramid caps, finials and sagging 3D catenary bulb
+    strings.
+  - Shorelines have upright 4-tier snow-dusted conifers and moonlight-shaded blue-silver snowbanks
+    (toning down the earlier bright white bands).
+- **Overlays, effects, end review and minimap** (`shot-guides.js`, `rule-overlays.js`,
+  `ice-effects.js`, `end-review.js`, `sheet-minimap.js`):
+  - Guides, swept lane, brush marks, settle ripples, free guard zone hatching and measuring tapes
+    project onto the tilted ice; frost chips arc in `z`; counting/measure stones depth-sort with
+    screen-space badges above them; the minimap frames the tilted trapezoidal view frustum.
+  - Callout, sweeper call, speed tag and verdict positions account for stone/curler height.
+- **Zero gameplay/physics/AI/input/audio changes**: only `game/src/game/rink-camera.js` and files
+  under `game/src/render/` changed. `core/`, `ai/`, `audio/`, `input/`, `match-session.js` and
+  `main.ts` are untouched.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
@@ -404,7 +463,7 @@ festival visual identity. Everything remains offline static files with zero netw
   planner and sweep controller) until that moment, then sets `window.__shotReady`. `?shot=title`
   and `?shot=help` paint the menu and the guide.
 
-The game is 43 source files (index.html and 42 modules), 8,304 lines and 349,441 bytes in all.
+The game is 43 source files (index.html and 42 modules), 9,164 lines and 383,319 bytes in all.
 `tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -610,31 +669,78 @@ The game is 43 source files (index.html and 42 modules), 8,304 lines and 349,441
     `match-session.js`, `core/`, `ai/`, `skills-drills.js`, `progress-store.js`, `ice-sheet.js`,
     `ui-kit.js`, and `curler-figures.js`; `rule-overlays.js` is shown through line 59 of 81, with
     18 files (187,607 bytes) left out.
+- **After the gently tilted 2.5D camera pass** (2027-01-01; these figures replace the screenshot
+  and gate figures above):
+  - Tilt and inverse check: `CAMERA_TILT_DEG = 34°` (56° elevation), `CAMERA_DIST = 14` m,
+    `TILT_COS = 0.8290`, `TILT_SIN = 0.5592`. Node round-trip test of `worldToScreen` ->
+    `screenToWorld` across zoom `1`, `1.15`, `1.42`, camera `x` in `{7.4, 22, 38.95, 40.2}`,
+    `dx` in `[-6, 6]`, `y` in `[-2.375, 2.375]` gave `maxErr = 1.986e-15`.
+  - Syntax & offline scan: `node --check` passes on all 42 modules under `game/src`. Offline scan
+    of `game/` (`https?://`, `fetch(`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`,
+    symlinks) is clean. Grep confirms zero remaining references to `worldToScreenX`,
+    `worldToScreenY`, `applyZoom` or `zoomedPoint`.
+  - Physics & AI unchanged: `node tools/tune-physics.mjs` matches baseline exactly (`2.202 m/s`,
+    `28.7 s`, curl `1.13 m`, hog-to-hog `14.4 s`, swept `6.06 m` farther, draw miss `0.014 m`, hit
+    within `0.001 m`). `node tools/simulate-matches.mjs 3 provincial` matches baseline exactly
+    (13 ends, hammer 10 / steals 2 / blanks 1, 208 calls: guard 16, draw 65, raise 7, takeout 37,
+    hit-and-roll 51, come-around 17, freeze 8, peel 5, throw-through 2; mean 301 ms under load).
+  - Screenshots (retaken with the same four filenames and queries in `shots.json`, checked visually
+    at high resolution; plus `?shot=aim`, `?shot=sweep` and `?shot=guard` probes):
+    - `1-cover.jpg`: 213,477 bytes (`4e58a0f6…5699`, quality 90) — elliptical glowing house sits
+      clearly below the festival lanterns, 7 stones from both clubs with side walls/handles/shadows,
+      upright Tobi/Maren/Oda (front/back/profile views with fixed neck scarves and toques), blue
+      swept lane, brush scuffs, `HURRY HARD!`, `MAREN · LIGHT · BRUSH!`, `WHOA`/`HURRY`,
+      `END 2 OF 8`, `RAVENS LIE 2`, `HAMMER LOONS`, 8-column linescore and trapezoidal minimap.
+    - `2-delivery.jpg`: 214,268 bytes (`4dbb7369…62f`, quality 90) — wide view showing 3D far
+      board, standing iron lantern posts with sagging catenary bulb strings, moonlit snowbanks,
+      upright pines, slanted hog line, tilted centre crest, running stone wake, `SPEED 1.54 m/s`,
+      and upright sweepers.
+    - `3-title.jpg`: 180,780 bytes (`c341336a…1cb`, quality 90) — circular gold crest bezel framing
+      the tilted elliptical house and 3D stones alongside Lantern Tour Card and `DRILL BESTS`.
+    - `4-end.jpg`: 179,144 bytes (`4e0892b3…bc4`, quality 90) — end-6 measure with slanted lines,
+      measuring tape, 3D stones with crisp `1`/`2` badges and three upright celebrating Ravens.
+    - Determinism: a second `capture-screenshots.mjs` run produced identical SHA-256 hashes for all
+      four images.
+  - Modes test (`node tools/play-modes.mjs --seed 7`): **passed** with zero page problems
+    (37m 10s total; overlapped for the first 20 min with the initial concurrent `play-test` run).
+    Draw `1 2 3 2 2 3 3 2 = 18` (1★, saved), Takeout `4 4 4 4 4 4 3 4 = 31` (3★, saved),
+    Come-Around `4 4 3 4 2 0 2 1 = 20` (2★, saved), hotseat `3–2` (`[[3,0],[0,2]]`, 32 stones
+    thrown), Lantern Tour Night 1 vs Wren lost `0–4` with retry state persisted honestly to
+    `localStorage`.
+  - Play-test (`node tools/play-test.mjs --seed 5`, 1280x720): running **solo**, **PASSED** in
+    `1013 s` (`16m 55s`), 16 Loons stones thrown, 2 ends (`0–3`, Ravens 2 then Ravens 1), peak
+    sweep `1.00`, hammer pass, `H`/`Esc`/`P` pause clock freeze, `Tab` turn flip, wheel weight
+    `21 -> 83`, rematch started, zero page problems. (An earlier run launched concurrently with
+    `play-modes.mjs` hit the script's 20-minute limit at `1202 s` on end 2 stone 7 after 12 of 16
+    Loons stones, with all checks up to that point passing.)
+  - Gate: two fresh runs of `MAKEFUN_OUTPUT_DIR=... node main.ts` gave byte-identical output across
+    all 48 files (tree hash `23cd5455…353f`). `dossier.json` is `1,218,650` bytes (SHA-256
+    `53f0820b…918d`), schema `makefun/dossier/v1`, 4 images, text `163,682` chars (cut at
+    `163,840` bytes; `curler-figures.js` shown through line 212 of 659, with 19 files and
+    `221,509` bytes left out).
 
 ## Known weaknesses (honest list at the close of round 2)
 
-- In the wide view mid-sheet, the snowbanks beyond the boards are still white. They read as snow
-  against the black ice, but they are the one bright band left from the old look.
-- The lantern strings hang over the top 50 px of the rink. A skip or stone near the top edge
-  of the close-up can sit partly behind a lantern (on the cover, the skip's broom handle
-  crosses one). The rest of the house stays clear.
+- In the wide view mid-sheet, the snowbanks beyond the boards were previously bright white; they
+  are now toned down to midnight blue-silver ridges so they blend with the black ice.
+- The lantern strings hang over the top 50 px of the rink. Under the 34° tilt the house's far rim
+  now sits cleanly below the festival lanterns at 1.42x close-up (though a skip standing near the
+  top edge can still approach the bottom of a hanging lantern).
+- Headless software-canvas rendering is slower than before (`play-test.mjs` solo grew from `711 s`
+  to `1013 s`, ~1.42×) due to per-frame projected `shadowBlur` rings, 24 perspective pebble strips,
+  upright curlers, standing lanterns and layered conifers.
 - The dark ice relies on glow and screen blending. On a dim or low-contrast display the eight-foot
   and the ice are close in value; the ring edges and stone glows are what separate them.
 
-- **The dossier text still cannot hold the whole game.** The source is about 349 KB and the text
-  stops at 160 KiB, so 18 files (187,607 bytes) are left out. The dossier names none of them; it
-  gives only a count. (An earlier note here said the judge sees an outline of every file. That
-  was wrong: the dossier has a file count and the text, nothing more.) To make up for that,
-  `main.js` now opens with a summary of the game, modes, skips, Lantern Tour, drill stars, rules
-  and folders. The import order puts in index.html, main.js, the scene renderer, the whole match
-  session (with `sweep-talk`), rules, physics, the AI planner, evaluator and skip styles, rosters,
-  the skills drills, `progress-store.js`, the camera, and the ice, ui-kit, and curler renderers
-  (the black-ice house, stars, and portraits are in these), plus the first 59 of `rule-overlays`'s
-  81 lines. Left out: scoreboard, rink-surroundings, festival-lanterns, stone-sprites, shot-guides,
-  night-lighting, end-review, menu-screens, control-panel, ice-effects, sheet-minimap,
-  frame-stepper, the input files, canvas-surface, sound-synth and screenshot-scenes. Fitting
-  everything would mean stripping comments or merging files until they no longer read well, so
-  that was not done.
+- **The dossier text still cannot hold the whole game.** The source is about 383 KB and the text
+  stops at 160 KiB, so 19 files (`221,509` bytes) are left out. The dossier names none of them; it
+  gives only a count. To make up for that, `main.js` opens with a summary of the game, modes, skips,
+  Lantern Tour, drill stars, rules and folders. `curler-figures.js` is shown through line 212 of
+  659; the later render files (`rule-overlays`, `scoreboard`, `rink-surroundings`,
+  `festival-lanterns`, `stone-sprites`, `shot-guides`, `night-lighting`, `end-review`,
+  `menu-screens`, `control-panel`, `ice-effects`, `sheet-minimap`, `frame-stepper`, inputs,
+  `canvas-surface`, `sound-synth`, `screenshot-scenes`) are omitted. Fitting everything would mean
+  stripping comments or merging files until they no longer read well, so that was not done.
 - Curler distinctness reads at 1280x720 and on the 768 px cover (different toque colours). In the
   256 px cells it comes down to a few pixels of colour. Names appear only as HUD text.
 - A Come-Around guard sits across one turn's path, so picking the open turn and the right weight

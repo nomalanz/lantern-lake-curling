@@ -3,9 +3,8 @@
 // the button to each scoring stone, numbers them and announces the score, with the points in a
 // medallion of the scoring club's colour and where the hammer goes, on a card that springs in.
 import { STONE_RADIUS, SHEET } from '../core/sheet-geometry.js';
-import { VIEW, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { TILT_COS, projectPoint, traceWorldCircle, worldToScreen } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
-import { drawStone } from './stone-sprites.js';
 import { UI, card, haloText, pill, textWidth } from './ui-kit.js';
 
 const TONES = { gold: UI.gold, warn: '#ff8a7a', info: '#bfe3ff', quiet: '#e8eefb' };
@@ -54,31 +53,35 @@ function easeOutBack(t) {
   return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
 }
 
-/** A measuring tape from the button toward a stone, `share` of the way: a gold band with tick marks. */
-function drawTape(ctx, cx, cy, x, y, share) {
-  const ex = cx + (x - cx) * share;
-  const ey = cy + (y - cy) * share;
-  const length = Math.hypot(ex - cx, ey - cy);
-  if (length < 1) return;
-  const ux = (ex - cx) / length;
-  const uy = (ey - cy) / length;
+/** A measuring tape lying flat on the ice from the button toward a stone, `share` of the way. */
+function drawTape(ctx, camera, wx1, wy1, share) {
+  const ex = SHEET.farTeeX + (wx1 - SHEET.farTeeX) * share;
+  const ey = wy1 * share;
+  const lengthM = Math.hypot(ex - SHEET.farTeeX, ey);
+  if (lengthM < 0.01) return;
+  const ux = (ex - SHEET.farTeeX) / lengthM;
+  const uy = ey / lengthM;
+  const a = worldToScreen(camera, SHEET.farTeeX, 0, 0.015);
+  const b = worldToScreen(camera, ex, ey, 0.015);
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(8,14,34,0.55)';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 6 * camera.zoom;
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(ex, ey);
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
   ctx.stroke();
   ctx.strokeStyle = UI.gold;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3 * camera.zoom;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(60,40,0,0.7)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(60,40,0,0.75)';
+  ctx.lineWidth = 1.2 * camera.zoom;
   ctx.beginPath();
-  for (let d = 8; d < length - 2; d += 8) {
-    const tick = d % 40 === 0 ? 3 : 1.6;
-    ctx.moveTo(cx + ux * d - uy * tick, cy + uy * d + ux * tick);
-    ctx.lineTo(cx + ux * d + uy * tick, cy + uy * d - ux * tick);
+  for (let d = 0.08; d < lengthM - 0.02; d += 0.08) {
+    const tick = Math.round(d * 100) % 40 === 0 ? 0.038 : 0.02;
+    const t0 = worldToScreen(camera, SHEET.farTeeX + ux * d - uy * tick, uy * d + ux * tick, 0.015);
+    const t1 = worldToScreen(camera, SHEET.farTeeX + ux * d + uy * tick, uy * d - ux * tick, 0.015);
+    ctx.moveTo(t0.x, t0.y);
+    ctx.lineTo(t1.x, t1.y);
   }
   ctx.stroke();
 }
@@ -106,61 +109,74 @@ function drawPointsMedallion(ctx, x, y, points, team) {
   haloText(ctx, team >= 0 ? String(points) : '0', x, y + 15, { size: 42, weight: '800', color: '#1a1004', align: 'center', haloWidth: 0 });
 }
 
-/** The measure on the ice, drawn under the camera's zoom: dimmed ice and a tape to each counting stone. */
-export function drawMeasure(ctx, camera, state, time) {
+/** Ice-plane layer of the end measure: dim wash, measuring tapes, light pools and pulsing rings. */
+export function drawMeasureIce(ctx, camera, state, time) {
   const result = state.endResult;
   if (!result) return;
-  const cx = worldToScreenX(camera, SHEET.farTeeX);
-  const cy = worldToScreenY(0);
   const reveal = Math.min(1, state.phaseTime / 1.2);
   ctx.save();
-  ctx.fillStyle = `rgba(6,10,26,${0.32 * reveal})`;
+  ctx.fillStyle = `rgba(6,10,26,${0.3 * reveal})`;
   ctx.fillRect(0, 112, 1280, 534);
-  const r = STONE_RADIUS * VIEW.scale;
   result.counting.forEach((stone, i) => {
-    const x = worldToScreenX(camera, stone.x);
-    const y = worldToScreenY(stone.y);
     const share = Math.min(1, Math.max(0, reveal * result.counting.length - i));
-    drawTape(ctx, cx, cy, x, y, share);
-    // A pool of light under each counting stone lifts it out of the dimmed ice.
+    drawTape(ctx, camera, stone.x, stone.y, share);
     if (share >= 1) {
-      const pool = ctx.createRadialGradient(x, y, r, x, y, r * 2.6);
-      pool.addColorStop(0, 'rgba(255,230,160,0.35)');
+      const p = projectPoint(camera, stone.x, stone.y, 0);
+      const r = STONE_RADIUS * p.scale;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(1, TILT_COS);
+      const pool = ctx.createRadialGradient(0, 0, r, 0, 0, r * 2.6);
+      pool.addColorStop(0, 'rgba(255,230,160,0.38)');
       pool.addColorStop(1, 'rgba(255,230,160,0)');
       ctx.fillStyle = pool;
       ctx.beginPath();
-      ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 2.6, 0, Math.PI * 2);
       ctx.fill();
-    }
-    drawStone(ctx, x, y, r, stone.team, stone.angle);
-    if (share >= 1) {
-      const ring = r + 6 + Math.sin(time * 5 + i) * 1.5;
+      ctx.restore();
+      const ringM = STONE_RADIUS + 0.065 + Math.sin(time * 5 + i) * 0.015;
       ctx.strokeStyle = 'rgba(8,14,34,0.55)';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 6 * camera.zoom;
       ctx.beginPath();
-      ctx.arc(x, y, ring, 0, Math.PI * 2);
+      traceWorldCircle(ctx, camera, stone.x, stone.y, ringM, 0, 36);
       ctx.stroke();
       ctx.strokeStyle = TEAMS[stone.team].text;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3 * camera.zoom;
       ctx.stroke();
-      ctx.fillStyle = TEAMS[stone.team].handleDark;
-      ctx.beginPath();
-      ctx.arc(x + r + 6, y - r - 6, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = TEAMS[stone.team].handleLight;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      haloText(ctx, String(i + 1), x + r + 6, y - r - 1.5, { size: 14, weight: '800', color: '#ffffff', align: 'center', haloWidth: 0 });
     }
   });
+  const c = projectPoint(camera, SHEET.farTeeX, 0, 0.015);
   ctx.fillStyle = UI.gold;
   ctx.strokeStyle = 'rgba(8,14,34,0.8)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.arc(c.x, c.y, 5 * camera.zoom, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+}
+
+/** Screen-space number badges above each revealed counting stone during the end measure. */
+export function drawMeasureBadges(ctx, camera, state) {
+  const result = state.endResult;
+  if (!result) return;
+  const reveal = Math.min(1, state.phaseTime / 1.2);
+  result.counting.forEach((stone, i) => {
+    const share = Math.min(1, Math.max(0, reveal * result.counting.length - i));
+    if (share < 1) return;
+    const p = projectPoint(camera, stone.x, stone.y, 0.17);
+    const r = STONE_RADIUS * p.scale;
+    const bx = p.x + r + 5;
+    const by = p.y - r * TILT_COS - 5;
+    ctx.fillStyle = TEAMS[stone.team].handleDark;
+    ctx.beginPath();
+    ctx.arc(bx, by, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = TEAMS[stone.team].handleLight;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    haloText(ctx, String(i + 1), bx, by + 5, { size: 15, weight: '800', color: '#ffffff', align: 'center', haloWidth: 0 });
+  });
 }
 
 /** The end's result on a card in the top corner of the ice, at screen size over the zoomed view. */

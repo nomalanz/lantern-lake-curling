@@ -4,7 +4,7 @@
 import { PROTECTED_THROWS } from '../core/match-rules.js';
 import { HOUSE, SHEET } from '../core/sheet-geometry.js';
 import { PHASE } from '../game/match-session.js';
-import { worldToScreen, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
+import { projectPoint, traceIceQuad, traceWorldCircle, worldToScreen } from '../game/rink-camera.js';
 import { RING_POINTS } from '../game/skills-drills.js';
 import { haloText, pill } from './ui-kit.js';
 
@@ -12,44 +12,46 @@ function guardZoneOpen(state) {
   return !state.drill && state.match.throwIndex < PROTECTED_THROWS && (state.phase === PHASE.AIM || state.phase === PHASE.DELIVER || state.phase === PHASE.RUN);
 }
 
-/** The free guard zone tinted on the sheet (under the zoom): hog line to tee line, the house left clear. */
+/** The free guard zone tinted on the tilted sheet: hog line to tee line, the house left clear. */
 export function drawGuardZone(ctx, camera, state, time) {
   if (!guardZoneOpen(state)) return;
-  const x0 = worldToScreenX(camera, SHEET.farHogX);
-  const x1 = worldToScreenX(camera, SHEET.farTeeX);
-  const top = worldToScreenY(-SHEET.halfWidth);
-  const bottom = worldToScreenY(SHEET.halfWidth);
-  const cx = x1;
-  const cy = worldToScreenY(0);
-  const r = worldToScreenY(HOUSE.twelveFoot) - cy;
+  const x0 = SHEET.farHogX;
+  const x1 = SHEET.farTeeX;
+  const hw = SHEET.halfWidth;
+  const p0 = projectPoint(camera, x0, 0, 0);
+  const p1 = projectPoint(camera, x1, 0, 0);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x0, top, x1 - x0, bottom - top);
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  const zone = ctx.createLinearGradient(x0, 0, x1, 0);
+  traceIceQuad(ctx, camera, x0, x1, -hw, hw);
+  traceWorldCircle(ctx, camera, x1, 0, HOUSE.twelveFoot, 0, 64, true);
+  const zone = ctx.createLinearGradient(p0.x, 0, p1.x, 0);
   const glow = 0.2 + 0.04 * Math.sin(time * 2);
   zone.addColorStop(0, `rgba(40,190,180,${glow})`);
   zone.addColorStop(1, 'rgba(40,190,180,0.07)');
   ctx.fillStyle = zone;
   ctx.fill('evenodd');
-  // Diagonal hatching across the zone, so it reads as a marked area and not a lighting tint.
+  // Diagonal hatching across the zone projected in world metres.
   ctx.clip('evenodd');
-  ctx.strokeStyle = 'rgba(30,160,150,0.16)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(30,160,150,0.18)';
+  ctx.lineWidth = 3 * camera.zoom;
   ctx.beginPath();
-  for (let x = x0 - (bottom - top); x < x1; x += 22) {
-    ctx.moveTo(x, bottom);
-    ctx.lineTo(x + (bottom - top), top);
+  for (let wx = x0 - hw * 2; wx < x1 + 0.5; wx += 0.28) {
+    const a = worldToScreen(camera, wx, hw, 0);
+    const b = worldToScreen(camera, wx + hw * 2, -hw, 0);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
   }
   ctx.stroke();
   ctx.restore();
   ctx.save();
   ctx.strokeStyle = 'rgba(20,150,140,0.75)';
-  ctx.setLineDash([10, 8]);
-  ctx.lineWidth = 2.5;
+  ctx.setLineDash([10 * camera.zoom, 8 * camera.zoom]);
+  ctx.lineWidth = 2.5 * camera.zoom;
+  const hTop = worldToScreen(camera, x0, -hw, 0);
+  const hBot = worldToScreen(camera, x0, hw, 0);
   ctx.beginPath();
-  ctx.moveTo(x0, top);
-  ctx.lineTo(x0, bottom);
+  ctx.moveTo(hTop.x, hTop.y);
+  ctx.lineTo(hBot.x, hBot.y);
   ctx.stroke();
   ctx.restore();
 }
