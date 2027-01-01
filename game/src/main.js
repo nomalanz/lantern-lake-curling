@@ -11,16 +11,18 @@
 // ("LIGHT · BRUSH!", "HEAVY · OFF!", "LINE'S GOOD"), and every stone that stops gets a verdict:
 // metres heavy or light, wide or narrow of the call.
 // MODES. Against the Ravens AI (three skips: Wren the steady percentage player, Corvin the hitter,
-// Sable the architect who builds with guards; club, provincial or champion level), two players on
-// one keyboard, AI against AI, and a skills challenge (Draw to the Button, Takeout Ladder,
-// Come-Around: eight stones scored 0-4, out of 32). Matches run 2, 4, 6 or 8 ends.
+// Sable the architect who builds with guards; club, provincial or champion level), Lantern Tour
+// (three nights in sequence vs Wren, Corvin and Sable, lighting a lantern for each win), two
+// players on one keyboard, AI against AI, and a skills challenge (Draw to the Button, Takeout
+// Ladder, Come-Around: eight stones scored 0-4, out of 32, earning 1-3 stars with best scores and
+// tour progress saved in localStorage). Matches run 2, 4, 6 or 8 ends.
 // RULES. Stones nearer the button than the other club's best score; the club that scores throws
 // first next end, so the hammer (last stone) passes, and a blank end keeps it; hog line, back line
 // and boards; the five-rock free guard zone; an extra end on a tie.
 // MODULES. core/ (sheet geometry, stone physics with curl, sweeping and collisions, the release
 // solver, rules), ai/ (shot planner over ten kinds of shot, position evaluator, sweep controller,
-// skip styles), game/ (the match session's phases, camera, rosters, drills, shot calls, sweepers'
-// talk), input/, render/ (one layer per file, ordered by scene-renderer) and audio/.
+// skip styles), game/ (the match session's phases, camera, rosters, drills, progress store, shot
+// calls, sweepers' talk), input/, render/ (one layer per file, ordered by scene-renderer) and audio/.
 //
 // This file boots the game: it wires the canvas, input, sound, the match session, the camera and
 // effects together and runs one step and one paint per animation frame.
@@ -51,7 +53,7 @@ const status = document.getElementById('status');
 // Stills are painted at twice the resolution and shown at 1280x720, so lines and pebble stay crisp in the close-up.
 const surface = createCanvasSurface(canvas, shot ? { fixedSize: { width: 1280, height: 720, ratio: 2 } } : {});
 const audio = createSoundSynth();
-const state = createSession(seed);
+const state = createSession(seed, { persist: !shot });
 const camera = createCamera();
 const effects = createIceEffects();
 const step = createFrameStepper({ state, camera, effects, audio, onNotice: (text) => (status.textContent = text) });

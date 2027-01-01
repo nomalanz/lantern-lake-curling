@@ -2,14 +2,14 @@
 // drill (eight stones each, the skip's call then Space) and a two-player hotseat match where both
 // clubs are thrown from the same keyboard. Clicks land on the title buttons where the menu draws
 // them; the game state is only read (window.__lantern) to wait and to check the results.
-// Run: node tools/play-modes.mjs [--seed 7] [--out /tmp/lantern-modes] [--only skills|duo]
+// Run: node tools/play-modes.mjs [--seed 7] [--out /tmp/lantern-modes] [--only skills|duo|tour]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openGameBrowser, sleep } from './cdp-browser.mjs';
 
-const { titleButtons, matchOverButtons } = await import('../game/src/input/menu-layout.js');
-const { DRILLS, DRILL_STONES } = await import('../game/src/game/skills-drills.js');
+const { titleButtons, matchOverButtons, matchOverKind } = await import('../game/src/input/menu-layout.js');
+const { DRILLS, DRILL_STONES, drillStars } = await import('../game/src/game/skills-drills.js');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -90,35 +90,70 @@ async function playOut(label) {
 await browser.navigate(`?seed=${seed}`);
 await waitFor('s.phase === "title"', 10000);
 
-if (only !== 'duo') {
+if (only !== 'duo' && only !== 'tour') {
   for (const drill of Object.keys(DRILLS)) {
     console.log(`skills challenge: ${DRILLS[drill].name}`);
-    await clickButton(titleButtons(await read('s.menu')), 'mode', 'skills');
-    await clickButton(titleButtons(await read('s.menu')), 'drill', drill);
-    await clickButton(titleButtons(await read('s.menu')), 'start');
+    await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'mode', 'skills');
+    await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'drill', drill);
+    if (drill === 'comeAround') {
+      await sleep(150);
+      writeFileSync(join(outDir, 'skills-title.jpg'), (await browser.screenshot()).data);
+    }
+    await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'start');
     expect(await read(`s.mode === 'skills' && s.drill && s.drill.key === '${drill}'`), 'the challenge started from the title buttons');
     const throws = await playOut(drill);
     const card = await read('s.drill');
+    const rec = await read('s.drillRecord');
+    const expectedStars = drillStars(card.total);
     expect(throws === DRILL_STONES, `eight stones thrown (${throws})`);
     expect(card.scores.length === DRILL_STONES && card.scores.reduce((a, b) => a + b, 0) === card.total, `the card adds up: ${card.scores.join(' ')} = ${card.total}`);
     expect(card.scores.every((p) => p >= 0 && p <= 4), 'every stone scored 0 to 4');
+    expect(rec && rec.best === card.total && rec.stars === expectedStars && rec.earnedStars === expectedStars, `stars & best recorded (${rec?.best}, ${rec?.stars}*)`);
+    const stored = await evaluate(`JSON.parse(localStorage.getItem('lantern-lake.progress.v1') || '{}')`);
+    expect(stored.drills && stored.drills[drill] && stored.drills[drill].best === card.total && stored.drills[drill].stars === expectedStars, `saved in localStorage (${drill}: ${stored.drills?.[drill]?.best}, ${stored.drills?.[drill]?.stars}*)`);
     writeFileSync(join(outDir, `skills-${drill}.jpg`), (await browser.screenshot()).data);
     await clickButton(matchOverButtons(true), 'title');
     await waitFor('s.phase === "title"', 5000);
   }
 }
 
-if (only !== 'skills') {
+if (only !== 'skills' && only !== 'tour') {
   console.log('two players, hotseat, 2 ends');
-  await clickButton(titleButtons(await read('s.menu')), 'mode', 'duo');
-  await clickButton(titleButtons(await read('s.menu')), 'ends', 2);
-  await clickButton(titleButtons(await read('s.menu')), 'start');
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'mode', 'duo');
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'ends', 2);
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'start');
   expect(await read("s.mode === 'duo' && s.humans[0] && s.humans[1]"), 'both clubs are human');
   const throws = await playOut('duo');
   const match = await read('s.match');
   expect(throws === match.linescore[0].length * 16, `every stone of both clubs thrown by the players (${throws} over ${match.linescore[0].length} ends)`);
   expect(match.finished && match.winner >= 0 && match.totals[0] !== match.totals[1], `a result: ${match.totals.join('-')} lines ${JSON.stringify(match.linescore)}`);
   writeFileSync(join(outDir, 'duo-result.jpg'), (await browser.screenshot()).data);
+  await clickButton(matchOverButtons('match'), 'title');
+  await waitFor('s.phase === "title"', 5000);
+}
+
+if (only !== 'skills' && only !== 'duo') {
+  console.log('lantern tour: night 1 vs Wren (2 ends)');
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'mode', 'tour');
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'ends', 2);
+  await clickButton(titleButtons(await read('s.menu'), await read('s.progress.tour')), 'start');
+  expect(await read("s.mode === 'tour' && s.tour && s.tour.night === 0 && s.skipKey === 'steady'"), 'tour started on night 1 vs Wren');
+  if (await waitFor("s.phase === 'aim' && s.humans[s.match.throwIndex % 2 === 0 ? 1 - s.match.hammer : s.match.hammer]", 10000)) {
+    await sleep(300);
+    writeFileSync(join(outDir, 'tour-play.jpg'), (await browser.screenshot()).data);
+  }
+  await playOut('tour-night-1');
+  const match = await read('s.match');
+  const tour = await read('s.tour');
+  const won = match.winner === 0;
+  expect(match.finished && tour.results[0] !== null && tour.wins[0] === won, `night 1 recorded honestly (${won ? 'won, lantern lit' : 'lost, retry'} ${match.totals.join('-')})`);
+  const stored = await evaluate(`JSON.parse(localStorage.getItem('lantern-lake.progress.v1') || '{}')`);
+  expect(stored.tour && stored.tour.wins[0] === won && stored.tour.results[0]?.loons === match.totals[0], 'tour progress persisted to localStorage');
+  writeFileSync(join(outDir, 'tour-result.jpg'), (await browser.screenshot()).data);
+  await clickButton(matchOverButtons(matchOverKind({ drill: null, tour, match })), 'title');
+  await waitFor('s.phase === "title"', 5000);
+  await sleep(200);
+  writeFileSync(join(outDir, 'tour-title-after.jpg'), (await browser.screenshot()).data);
 }
 
 expect(browser.problems.length === 0, `no page problems${browser.problems.length ? ': ' + browser.problems.join('; ') : ''}`);

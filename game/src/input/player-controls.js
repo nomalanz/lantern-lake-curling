@@ -7,7 +7,7 @@ import { SHEET } from '../core/sheet-geometry.js';
 import { WEIGHT_MAX, weightForStopX } from '../core/weight-scale.js';
 import { PHASE, currentAim, isHumanTurn, returnToTitle, startMatch } from '../game/match-session.js';
 import { VIEW, screenToWorld } from '../game/rink-camera.js';
-import { buttonAt, matchOverButtons, pauseButtons, titleButtons } from './menu-layout.js';
+import { buttonAt, matchOverButtons, matchOverKind, pauseButtons, titleButtons } from './menu-layout.js';
 
 const WEIGHT_PRESETS = {
   Digit1: weightForStopX(SHEET.farTeeX - 3.2),
@@ -50,9 +50,25 @@ function runMenuAction(state, action, value) {
       break;
     case 'rematch':
     case 'restart':
-      // Play the same again: same mode, level, skip, length or drill.
+    case 'tour-retry':
+      // Play the same again: same mode, level, skip, length, drill or tour night.
       state.paused = false;
-      startMatch(state, { mode: state.mode, level: state.levelKey, ends: state.match.endsPlanned, skip: state.skipKey, drill: state.drill ? state.drill.key : state.menu.drill });
+      startMatch(state, {
+        mode: state.mode,
+        level: state.levelKey,
+        ends: state.match.endsPlanned,
+        skip: state.skipKey,
+        drill: state.drill ? state.drill.key : state.menu.drill,
+        tourNight: state.tour ? state.tour.night : null,
+      });
+      break;
+    case 'tour-next':
+      state.paused = false;
+      startMatch(state, { mode: 'tour', level: state.levelKey, ends: state.match.endsPlanned });
+      break;
+    case 'tour-new':
+      state.paused = false;
+      startMatch(state, { mode: 'tour', level: state.levelKey, ends: state.match.endsPlanned, freshTour: true });
       break;
     case 'help':
       state.helpOpen = true;
@@ -71,7 +87,7 @@ function runMenuAction(state, action, value) {
 
 function handleTitle(state, pressed, clicks) {
   for (const click of clicks) {
-    const button = buttonAt(titleButtons(state.menu), click.x, click.y);
+    const button = buttonAt(titleButtons(state.menu, state.progress.tour), click.x, click.y);
     if (button) {
       runMenuAction(state, button.action, button.value);
       return 'menu';
@@ -165,9 +181,11 @@ export function readPlayerControls(devices, state, camera, dt) {
     return intents;
   }
   if (state.phase === PHASE.MATCH_OVER) {
+    const kind = matchOverKind(state);
+    const buttons = matchOverButtons(kind);
     let action = '';
-    for (const click of clicks) action = buttonAt(matchOverButtons(), click.x, click.y)?.action ?? action;
-    if (pressed.includes('Enter') || pressed.includes('Space')) action = 'rematch';
+    for (const click of clicks) action = buttonAt(buttons, click.x, click.y)?.action ?? action;
+    if (pressed.includes('Enter') || pressed.includes('Space')) action = buttons[0].action;
     if (action && runMenuAction(state, action)) intents.uiSound = 'menu';
     devices.takeWheel();
     return intents;

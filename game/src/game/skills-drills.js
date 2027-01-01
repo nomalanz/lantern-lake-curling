@@ -88,6 +88,17 @@ export const DRILLS = Object.freeze({
 
 export const DRILL_STONES = 8;
 export const DRILL_MAX = DRILL_STONES * 4;
+/** Score cutoffs for 1, 2 and 3 stars on any eight-stone drill (matching the rating tiers). */
+export const DRILL_STAR_THRESHOLDS = Object.freeze([12, 19, 26]);
+
+/** How many stars (0-3) a drill total earns. */
+export function drillStars(total) {
+  let stars = 0;
+  for (const min of DRILL_STAR_THRESHOLDS) {
+    if (total >= min) stars += 1;
+  }
+  return stars;
+}
 
 /** A fresh challenge card for `key`: a score per stone as it is played. */
 export function createDrill(key) {

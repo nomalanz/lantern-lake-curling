@@ -9,7 +9,7 @@ import { RELEASE_POINT, SHEET, STONE_RADIUS } from '../core/sheet-geometry.js';
 import { VIEW, worldToScreen, worldToScreenX, worldToScreenY } from '../game/rink-camera.js';
 import { TEAMS } from '../game/team-identity.js';
 import { drawPortrait, sweeperPositions } from './curler-figures.js';
-import { FONT, UI, font, haloText, pill, textWidth } from './ui-kit.js';
+import { FONT, UI, drawLanternGlyph, font, haloText, pill, textWidth } from './ui-kit.js';
 
 const R = STONE_RADIUS * VIEW.scale;
 const CHIP_FILL = 'rgba(8,14,34,0.84)';
@@ -407,10 +407,11 @@ export function drawCountingMarks(ctx, camera, counting, team, time) {
  * `portrait` (that curler's look) puts their face in a medallion at the plate's left end.
  * `grow` springs it in when a new call is made.
  */
-export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, caller = '', portrait = null) {
+export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, caller = '', portrait = null, tour = null) {
   if (!call) return;
   const colors = TEAMS[team];
   const pad = portrait ? 66 : 0;
+  const tourPad = tour ? 78 : 0;
   const x = 14;
   const top = 121;
   const h = 54;
@@ -421,7 +422,7 @@ export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, calle
   const labelWidth = textWidth(ctx, call.label, 16, 'bold');
   const noteWidth = opponentNote ? textWidth(ctx, opponentNote, 11, 'bold', 1.4) : 0;
   const left = Math.max(tagWidth, prefixWidth);
-  const w = pad + 20 + left + 26 + Math.max(labelWidth, noteWidth) + 20;
+  const w = pad + 20 + left + 26 + Math.max(labelWidth, noteWidth) + 20 + tourPad;
   ctx.save();
   ctx.translate(x, top + h / 2);
   ctx.scale(grow, grow);
@@ -461,6 +462,19 @@ export function drawShotCallPlate(ctx, call, team, opponentNote, grow = 1, calle
   const labelY = opponentNote ? top + 25 : top + 33;
   haloText(ctx, call.label, lx + 13, labelY, { size: 16, weight: 'bold', color: UI.text, haloWidth: 0 });
   if (opponentNote) haloText(ctx, opponentNote, lx + 13, top + 43, { size: 11, weight: 'bold', color: '#9fb0d6', haloWidth: 0, spacing: 1.4 });
+  if (tour) {
+    const tx0 = x + w - tourPad + 6;
+    ctx.fillStyle = 'rgba(150,180,240,0.28)';
+    ctx.fillRect(tx0 - 6, top + 11, 1, h - 22);
+    for (let i = 0; i < 3; i += 1) {
+      const won = tour.wins[i];
+      const current = i === tour.night;
+      ctx.save();
+      ctx.globalAlpha = won ? 1 : current ? 0.85 : 0.3;
+      drawLanternGlyph(ctx, tx0 + 12 + i * 22, top + h / 2, 26, { glow: won ? 0.95 : current ? 0.35 : 0 });
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 

@@ -15,8 +15,12 @@ import { decideSweep, forecastStone } from '../ai/sweep-controller.js';
 import { aimAngle, aimKey, computeAimPreview } from './aim-preview.js';
 import { nameShotCall } from './shot-call.js';
 import { judgeThrow, markForThrow, sweepersCall } from './sweep-talk.js';
-import { DRILLS, DRILL_STONES, createDrill, scoreDrillStone, setUpDrillStone } from './skills-drills.js';
+import { DRILLS, DRILL_STONES, createDrill, drillStars, scoreDrillStone, setUpDrillStone } from './skills-drills.js';
+import { emptyProgress, loadProgress, nextTourNight, recordDrillScore, recordTourMatch, resetTourRun, saveProgress } from './progress-store.js';
 import { TEAMS, crewForStone } from './team-identity.js';
+
+/** The three nights of Lantern Tour: Wren (steady), Corvin (hitter), Sable (architect). */
+export const TOUR_NIGHTS = Object.freeze(['steady', 'hitter', 'architect']);
 
 export const PHASE = Object.freeze({
   TITLE: 'title',
@@ -54,7 +58,7 @@ function defaultAim(team) {
   return { broom: { x: SHEET.farTeeX, y: -spin * 1.1 }, weight: BUTTON_WEIGHT, spin };
 }
 
-export function createSession(seed) {
+export function createSession(seed, { persist = true } = {}) {
   return {
     seed,
     random: createSeededRandom(seed),
@@ -64,9 +68,13 @@ export function createSession(seed) {
     menu: { mode: 'cpu', level: 'provincial', ends: 4, skip: DEFAULT_STYLE, drill: 'draw' },
     mode: 'cpu',
     levelKey: 'provincial',
-    /** The Ravens' skip (a key of SKIP_STYLES) and, in a skills challenge, its scorecard. */
+    /** The Ravens' skip (a key of SKIP_STYLES), the active drill scorecard, and any Lantern Tour run. */
     skipKey: DEFAULT_STYLE,
     drill: null,
+    drillRecord: null,
+    tour: null,
+    persistProgress: persist,
+    progress: persist ? loadProgress() : emptyProgress(),
     humans: [true, false],
     match: null,
     aim: [defaultAim(0), defaultAim(1)],
@@ -131,20 +139,39 @@ export function isHumanTurn(state) {
 }
 
 /**
- * Start from the menu's choices. `mode`: 'cpu' (Loons vs the Ravens AI), 'duo' (two players on
- * one keyboard), 'demo' (AI vs AI) or 'skills' (a challenge card, `drill` a key of DRILLS);
- * `skip` picks the Ravens' skip (a key of SKIP_STYLES).
+ * Start from the menu's choices. `mode`: 'cpu' (Loons vs the Ravens AI), 'tour' (three-night
+ * Lantern Tour vs Wren, Corvin and Sable in sequence), 'duo' (two players on one keyboard),
+ * 'demo' (AI vs AI) or 'skills' (a challenge card, `drill` a key of DRILLS); `skip` picks the
+ * Ravens' skip (a key of SKIP_STYLES).
  */
-export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4, skip = DEFAULT_STYLE, drill = 'draw' } = {}) {
+export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4, skip = DEFAULT_STYLE, drill = 'draw', tourNight = null, freshTour = false } = {}) {
   state.mode = mode;
   state.levelKey = level;
+  if (mode === 'tour') {
+    if (freshTour || (tourNight === null && state.progress.tour.wins.every(Boolean))) {
+      resetTourRun(state.progress);
+      if (state.persistProgress) saveProgress(state.progress);
+    }
+    const night = Number.isInteger(tourNight) ? Math.max(0, Math.min(TOUR_NIGHTS.length - 1, tourNight)) : nextTourNight(state.progress.tour);
+    skip = TOUR_NIGHTS[night];
+    state.tour = {
+      night,
+      wins: [...state.progress.tour.wins],
+      results: state.progress.tour.results.map((r) => (r ? { ...r } : null)),
+      champion: false,
+      cups: state.progress.tour.cups,
+    };
+  } else {
+    state.tour = null;
+  }
   state.skipKey = SKIP_STYLES[skip] ? skip : DEFAULT_STYLE;
-  state.humans = mode === 'cpu' || mode === 'skills' ? [true, false] : mode === 'duo' ? [true, true] : [false, false];
+  state.humans = mode === 'cpu' || mode === 'tour' || mode === 'skills' ? [true, false] : mode === 'duo' ? [true, true] : [false, false];
   state.aim = [defaultAim(0), defaultAim(1)];
   state.endTrails = [];
   state.lie = null;
   state.endResult = null;
   state.verdict = null;
+  state.drillRecord = null;
   resetThrowState(state);
   enterPhase(state, PHASE.TOSS);
   if (mode === 'skills') {
@@ -157,14 +184,19 @@ export function startMatch(state, { mode = 'cpu', level = 'provincial', ends = 4
     state.drill = null;
     const tossWinner = state.random.next() < 0.5 ? 0 : 1;
     state.match = rules.createMatch({ endsPlanned: ends, firstHammer: tossWinner });
-    showNotice(state, 'COIN TOSS', `${TEAMS[tossWinner].name} win the toss and take the hammer`, 'gold', TOSS_PAUSE);
+    if (mode === 'tour') {
+      const rival = SKIP_STYLES[state.skipKey];
+      showNotice(state, `LANTERN TOUR · NIGHT ${state.tour.night + 1}/3`, `vs ${rival.name} (${rival.title}) · ${TEAMS[tossWinner].name} take the hammer`, 'gold', TOSS_PAUSE);
+    } else {
+      showNotice(state, 'COIN TOSS', `${TEAMS[tossWinner].name} win the toss and take the hammer`, 'gold', TOSS_PAUSE);
+    }
   }
   state.events.push({ type: 'toss' });
 }
 
 /** The Ravens' skip when the AI leads them, or null for the club's own skip (two players). */
 export function ravensSkip(state) {
-  return state.mode === 'cpu' || state.mode === 'demo' ? SKIP_STYLES[state.skipKey] : null;
+  return state.mode === 'cpu' || state.mode === 'tour' || state.mode === 'demo' ? SKIP_STYLES[state.skipKey] : null;
 }
 
 /** Who throws `stone`, who holds the broom and who sweeps, by the rotation (see crewForStone). */
@@ -467,6 +499,8 @@ function advanceDrill(state) {
   resetThrowState(state);
   state.endTrails = [];
   if (state.drill.scores.length >= DRILL_STONES) {
+    state.drillRecord = recordDrillScore(state.progress, state.drill.key, state.drill.total, drillStars(state.drill.total));
+    if (state.persistProgress) saveProgress(state.progress);
     match.finished = true;
     match.winner = 0;
     enterPhase(state, PHASE.MATCH_OVER);
@@ -502,6 +536,11 @@ function finishEnd(state) {
   state.endResult = null;
   state.lie = null;
   if (match.finished) {
+    if (state.tour) {
+      const updated = recordTourMatch(state.progress, state.tour.night, match.totals[0], match.totals[1], match.winner === 0);
+      state.tour = { ...state.tour, ...updated };
+      if (state.persistProgress) saveProgress(state.progress);
+    }
     enterPhase(state, PHASE.MATCH_OVER);
     state.events.push({ type: 'match-over', winner: match.winner });
     return;

@@ -68,10 +68,15 @@ function drawCallPlate(ctx, state) {
   }
   if (!call) return;
   const skip = ravensSkip(state);
-  const note = state.mode === 'cpu' && skip ? `RAVENS SKIP ${skip.name.toUpperCase()} · ${skip.title.replace('The ', '').toUpperCase()} · ${AI_LEVELS[state.levelKey].name.toUpperCase()}` : null;
+  const note =
+    state.mode === 'tour' && skip && state.tour
+      ? `TOUR NIGHT ${state.tour.night + 1}/3 · ${skip.name.toUpperCase()} · ${AI_LEVELS[state.levelKey].name.toUpperCase()}`
+      : state.mode === 'cpu' && skip
+        ? `RAVENS SKIP ${skip.name.toUpperCase()} · ${skip.title.replace('The ', '').toUpperCase()} · ${AI_LEVELS[state.levelKey].name.toUpperCase()}`
+        : null;
   const stone = state.phase === PHASE.AIM ? nextStoneFor(state.match, call.team) : state.active;
   const holder = stone ? crewFor(state, stone).holder : null;
-  drawShotCallPlate(ctx, call, call.team, note, grow, holder ? holder.name : '', holder);
+  drawShotCallPlate(ctx, call, call.team, note, grow, holder ? holder.name : '', holder, state.tour);
 }
 
 /** Behind the house, where a club gathers to celebrate the end it has won: the three spots clearest of stones. */

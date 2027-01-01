@@ -159,8 +159,21 @@ function pilotPlan(state, random, scene, isTarget) {
  */
 export function stageScene(name, state, step) {
   if (name === 'title' || name === 'help') {
-    // The title menu itself, set up for an eight-end match against the hitter (or the guide over it).
-    Object.assign(state.menu, { ...MATCH, skip: 'hitter' });
+    // The title menu itself, set up for Lantern Tour (Night 1 lit, Night 2 up next) with sample
+    // drill bests in memory only (persist is false for ?shot=, so localStorage is never touched).
+    Object.assign(state.menu, { ...MATCH, mode: 'tour', skip: 'hitter' });
+    state.progress = {
+      drills: {
+        draw: { best: 18, stars: 1 },
+        takeout: { best: 31, stars: 3 },
+        comeAround: { best: 20, stars: 2 },
+      },
+      tour: {
+        wins: [true, false, false],
+        results: [{ loons: 5, ravens: 3, won: true }, null, null],
+        cups: 0,
+      },
+    };
     state.helpOpen = name === 'help';
     return { time: 4, reached: true };
   }

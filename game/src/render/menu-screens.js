@@ -6,13 +6,15 @@
 import { STONE_RADIUS } from '../core/sheet-geometry.js';
 import { AI_LEVELS } from '../ai/shot-planner.js';
 import { SKIP_STYLES } from '../ai/skip-styles.js';
-import { DRILLS, DRILL_MAX } from '../game/skills-drills.js';
+import { DRILLS, DRILL_MAX, DRILL_STAR_THRESHOLDS, drillStars } from '../game/skills-drills.js';
+import { nextTourNight, tourWinsCount } from '../game/progress-store.js';
+import { TOUR_NIGHTS } from '../game/match-session.js';
 import { TEAMS, RINK, ROSTERS } from '../game/team-identity.js';
-import { TITLE_ROWS, matchOverButtons, pauseButtons, titleButtons } from '../input/menu-layout.js';
+import { TITLE_ROWS, matchOverButtons, matchOverKind, pauseButtons, titleButtons } from '../input/menu-layout.js';
 import { paintHouse, ICE_COLORS } from './ice-sheet.js';
 import { drawLinescore, linescoreWidth } from './scoreboard.js';
 import { drawStone } from './stone-sprites.js';
-import { FONT, UI, card, drawButton, drawLanternGlyph, haloText, keycap, ornamentRule, textWidth } from './ui-kit.js';
+import { FONT, UI, card, drawButton, drawLanternGlyph, drawStar, haloText, keycap, ornamentRule, pill, textWidth } from './ui-kit.js';
 
 function hovered(button, mouse) {
   return mouse.x >= button.x && mouse.x <= button.x + button.w && mouse.y >= button.y && mouse.y <= button.y + button.h;
@@ -282,9 +284,132 @@ function drawKeyRow(ctx, x, y, items) {
   }
 }
 
+/** Three stars in a horizontal row centred on (cx, cy). */
+function drawStarRow(ctx, cx, cy, earned, r = 6, gap = r * 2.55) {
+  for (let i = 0; i < 3; i += 1) {
+    drawStar(ctx, cx + (i - 1) * gap, cy, r, i < earned);
+  }
+}
+
+/** A glass strip under the title crest showing saved best scores and 1-3 stars for all three drills. */
+function drawSkillsBestStrip(ctx, drills, cx, y) {
+  const w = 472;
+  const h = 50;
+  const left = cx - w / 2;
+  ctx.save();
+  // Broken top border around the DRILL BESTS label so no solid box covers the lake gradient.
+  const tag = 'DRILL BESTS';
+  const tw = textWidth(ctx, tag, 9, 'bold', 1.8) + 14;
+  ctx.fillStyle = 'rgba(8,14,34,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(left, y, w, h, 14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(246,196,83,0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx + tw / 2, y);
+  ctx.lineTo(left + w - 14, y);
+  ctx.arcTo(left + w, y, left + w, y + 14, 14);
+  ctx.lineTo(left + w, y + h - 14);
+  ctx.arcTo(left + w, y + h, left + w - 14, y + h, 14);
+  ctx.lineTo(left + 14, y + h);
+  ctx.arcTo(left, y + h, left, y + h - 14, 14);
+  ctx.lineTo(left, y + 14);
+  ctx.arcTo(left, y, left + 14, y, 14);
+  ctx.lineTo(cx - tw / 2, y);
+  ctx.stroke();
+  haloText(ctx, tag, cx, y + 3, { size: 9, color: UI.teal, align: 'center', haloWidth: 0, spacing: 1.8 });
+  const keys = Object.keys(DRILLS);
+  const col = w / keys.length;
+  keys.forEach((key, i) => {
+    const mx = left + col * i + col / 2;
+    if (i > 0) {
+      ctx.fillStyle = 'rgba(140,170,230,0.2)';
+      ctx.fillRect(left + col * i, y + 11, 1, h - 20);
+    }
+    const saved = drills[key];
+    const stars = saved ? saved.stars : 0;
+    const score = saved ? `${saved.best}/${DRILL_MAX}` : '—';
+    haloText(ctx, DRILLS[key].short.toUpperCase(), mx, y + 22, { size: 10, color: UI.dim, align: 'center', haloWidth: 0, spacing: 1.2 });
+    drawStarRow(ctx, mx - 25, y + 36, stars, 5.8, 14.5);
+    haloText(ctx, score, mx + 26, y + 40, { size: 12, weight: '800', color: saved ? UI.gold : UI.faint, align: 'center', haloWidth: 0 });
+  });
+  ctx.restore();
+}
+
+/** The three-night Lantern Tour card on the title menu: Wren, Corvin and Sable on a lantern cord. */
+function drawTitleTourCard(ctx, tour, x, y, w, h, time) {
+  const allWon = tour.wins.every(Boolean);
+  const next = nextTourNight(tour);
+  ctx.save();
+  ctx.fillStyle = 'rgba(6,11,28,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fill();
+  ctx.strokeStyle = allWon ? 'rgba(246,196,83,0.85)' : 'rgba(246,196,83,0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // Short connecting cords between the three nights so no line crosses the labels.
+  const slotW = (w - 16) / TOUR_NIGHTS.length;
+  ctx.strokeStyle = 'rgba(246,196,83,0.45)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < TOUR_NIGHTS.length - 1; i += 1) {
+    const ex = x + 8 + (i + 1) * slotW;
+    ctx.beginPath();
+    ctx.moveTo(ex - 4, y + h / 2);
+    ctx.lineTo(ex + 4, y + h / 2);
+    ctx.stroke();
+  }
+  TOUR_NIGHTS.forEach((styleKey, i) => {
+    const skip = SKIP_STYLES[styleKey];
+    const won = tour.wins[i];
+    const current = !allWon && i === next;
+    const result = tour.results[i];
+    const sx = x + 8 + i * slotW;
+    ctx.save();
+    if (won || current) {
+      ctx.fillStyle = won ? 'rgba(246,196,83,0.14)' : 'rgba(127,232,208,0.08)';
+      ctx.beginPath();
+      ctx.roundRect(sx + 3, y + 5, slotW - 6, h - 10, 8);
+      ctx.fill();
+      ctx.strokeStyle = won ? 'rgba(246,196,83,0.75)' : `rgba(127,232,208,${0.45 + 0.25 * Math.sin(time * 4)})`;
+      ctx.lineWidth = current ? 1.5 : 1;
+      ctx.stroke();
+    }
+    const lx = sx + 26;
+    const ly = y + h / 2 + 1;
+    if (won) {
+      const pool = ctx.createRadialGradient(lx, ly, 2, lx, ly, 22);
+      pool.addColorStop(0, 'rgba(255,205,110,0.45)');
+      pool.addColorStop(1, 'rgba(255,150,60,0)');
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = won ? 1 : current ? 0.9 : 0.36;
+    drawLanternGlyph(ctx, lx, ly, 31, { glow: won ? 1 : current ? 0.38 + 0.14 * Math.sin(time * 4.5) : 0, iron: won ? '#2c1c08' : '#2a3656' });
+    ctx.restore();
+    const tx = sx + 48;
+    haloText(ctx, `N${i + 1} · ${skip.short.toUpperCase()}`, tx, y + 25, { size: 12, weight: '800', color: won ? UI.gold : current ? '#e8fff9' : UI.dim, haloWidth: 0, spacing: 0.6 });
+    const status = won
+      ? result
+        ? `LIT · ${result.loons}–${result.ravens}`
+        : 'LANTERN LIT'
+      : current
+        ? result && !result.won
+          ? `RETRY (${result.loons}–${result.ravens})`
+          : 'UP NEXT'
+        : 'UNLIT';
+    haloText(ctx, status, tx, y + 43, { size: 10, color: won ? '#ffd866' : current ? UI.teal : UI.faint, haloWidth: 0, spacing: 0.8 });
+  });
+  ctx.restore();
+}
+
 export function drawTitleScreen(ctx, state, mouse, time) {
   drawSky(ctx, time);
   drawTitleCrest(ctx, time);
+  drawSkillsBestStrip(ctx, state.progress.drills, 985, 648);
   ctx.save();
   ctx.shadowColor = 'rgba(255,190,80,0.65)';
   ctx.shadowBlur = 34;
@@ -294,29 +419,46 @@ export function drawTitleScreen(ctx, state, mouse, time) {
   ornamentRule(ctx, 96 + 250, 170, 250);
   haloText(ctx, `${RINK.tagline.toUpperCase()}  ·  A CURLING GAME UNDER THE AURORA`, 96, 200, { size: 16, color: '#bfe3ff', spacing: 2.5 });
   haloText(ctx, 'Eight stones an end. Call the line, set the weight, sweep it home, and take the hammer.', 96, 232, { size: 15, weight: 'normal', color: UI.text });
-  card(ctx, 72, 250, 572, 404, { radius: 18, rim: 'rgba(140,170,230,0.35)' });
+  card(ctx, 72, 250, 592, 404, { radius: 18, rim: 'rgba(140,170,230,0.35)' });
   const menu = state.menu;
   const skills = menu.mode === 'skills';
+  const isTour = menu.mode === 'tour';
   const noAI = skills || menu.mode === 'duo';
   const level = AI_LEVELS[menu.level];
   const skip = SKIP_STYLES[menu.skip];
+  const tour = state.progress.tour;
+  const lit = tourWinsCount(tour);
   const modeNotes = {
     cpu: 'You skip the Loons against the Ravens AI.',
+    tour: 'Three nights: Wren, Corvin, then Sable. Win to light each lantern.',
     duo: 'Hotseat: two players share the mouse and keys, a club each.',
     demo: 'Two AI skips play it out. Sit back and watch.',
-    skills: 'Practice night: one shooter, eight stones, a scored card.',
+    skills: 'Practice night: one shooter, eight stones, 1–3 stars saved.',
   };
+  const tourNote = tour.wins.every(Boolean)
+    ? `All 3 lit! ${tour.cups} ${tour.cups === 1 ? 'Cup' : 'Cups'} won · Start resets the lanterns.`
+    : `${lit}/3 lanterns lit${tour.cups ? ` · ${tour.cups} ${tour.cups === 1 ? 'Cup' : 'Cups'} won` : ''} · Progress saved locally.`;
   const labels = [
     ['MATCH', TITLE_ROWS.mode, modeNotes[menu.mode]],
-    ['RAVENS SKIP', TITLE_ROWS.skip, noAI ? '' : `${skip.name}: ${skip.blurb}`],
+    [isTour ? 'TOUR CARD' : 'RAVENS SKIP', TITLE_ROWS.skip, isTour ? tourNote : noAI ? '' : `${skip.name}: ${skip.blurb}`],
     ['RAVENS LEVEL', TITLE_ROWS.level, noAI ? '' : `Delivers within about ${(level.weightError * 100).toFixed(1)}% of the called weight.`],
-    [skills ? 'DRILL' : 'LENGTH', TITLE_ROWS.length, skills ? DRILLS[menu.drill].blurb : 'Five-rock free guard zone. A tie after the last end plays an extra end.'],
+    [skills ? 'DRILL' : 'LENGTH', TITLE_ROWS.length, skills ? `Stars: ${DRILL_STAR_THRESHOLDS.join(' · ')} pts · ${DRILLS[menu.drill].short} best ${state.progress.drills[menu.drill]?.best ?? '—'}` : 'Five-rock free guard zone. A tie after the last end plays an extra end.'],
   ];
   for (const [text, y, note] of labels) {
-    haloText(ctx, text, 96, y - 10, { size: 12, color: noAI && (text.startsWith('RAVENS')) ? UI.faint : UI.teal, spacing: 2, haloWidth: 0 });
+    haloText(ctx, text, 96, y - 10, { size: 12, color: noAI && text.startsWith('RAVENS') ? UI.faint : UI.teal, spacing: 2, haloWidth: 0 });
     if (note) haloText(ctx, note, 96 + textWidth(ctx, text, 12, 'bold', 2) + 14, y - 10, { size: 12, weight: 'normal', color: UI.dim, haloWidth: 0 });
   }
-  for (const button of titleButtons(menu)) drawButton(ctx, button, hovered(button, mouse));
+  if (isTour) drawTitleTourCard(ctx, tour, 96, TITLE_ROWS.skip - 5, 544, 52, time);
+  for (const button of titleButtons(menu, tour)) {
+    const isDrill = button.action === 'drill';
+    drawButton(ctx, isDrill ? { ...button, labelY: 19 } : button, hovered(button, mouse));
+    if (isDrill) {
+      const saved = state.progress.drills[button.value];
+      const cx = button.x + button.w / 2;
+      drawStarRow(ctx, cx - 22, button.y + 34, saved ? saved.stars : 0, 5.5, 14);
+      haloText(ctx, saved ? `${saved.best}/${DRILL_MAX}` : '—', cx + 26, button.y + 38, { size: 11, weight: '800', color: saved ? UI.gold : UI.faint, align: 'center', haloWidth: 0 });
+    }
+  }
   drawKeyRow(ctx, 96, 682, [
     { keys: ['Enter'], text: 'start' },
     { keys: ['H'], text: 'how to play' },
@@ -339,7 +481,7 @@ const HELP_COLUMNS = [
     'THE CLUBS',
     'Each rink throws in turn: lead stones 1-2, second 3-4, third 5-6, skip 7-8.',
     'Ravens skips: Wren plays the percentages, Corvin hits, Sable builds with guards.',
-    'Skills challenge: eight stones at a drill, each scored, out of 32.',
+    'Lantern Tour: beat all three skips in sequence. Drills save stars (1–3) & bests.',
   ],
   [
     'SCORING',
@@ -571,34 +713,99 @@ const DRILL_RATINGS = [
   [0, 'Keep at it: the ice rewards practice'],
 ];
 
-/** A skills challenge's card: the drill, the total out of 32, each stone's score and who threw it. */
+/** A skills challenge's card: the drill, the total out of 32, stars, saved best, and each stone. */
 function drawDrillResult(ctx, state, mouse, time) {
   const drill = state.drill;
   const info = DRILLS[drill.key];
-  card(ctx, 250, 118, 780, 524);
-  drawLanternCup(ctx, 640, 182, 58, time);
-  haloText(ctx, `SKILLS CHALLENGE · ${info.name.toUpperCase()}`, 640, 252, { size: 28, color: UI.gold, align: 'center', family: FONT.serif, haloWidth: 0, spacing: 1.5 });
-  haloText(ctx, `${drill.total}`, 628, 322, { size: 58, weight: '800', color: '#fff4d6', align: 'right', haloWidth: 0 });
-  haloText(ctx, `/ ${DRILL_MAX}`, 640, 322, { size: 26, weight: 'bold', color: UI.dim, haloWidth: 0 });
+  const record = state.drillRecord ?? { best: drill.total, stars: drillStars(drill.total), earnedStars: drillStars(drill.total), prevBest: null, isNewBest: false };
+  card(ctx, 250, 108, 780, 534);
+  drawLanternCup(ctx, 640, 166, 52, time);
+  haloText(ctx, `SKILLS CHALLENGE · ${info.name.toUpperCase()}`, 640, 228, { size: 26, color: UI.gold, align: 'center', family: FONT.serif, haloWidth: 0, spacing: 1.5 });
+  // Big score on the left, earned 1-3 stars and best score pill beside it.
+  haloText(ctx, `${drill.total}`, 548, 294, { size: 54, weight: '800', color: '#fff4d6', align: 'right', haloWidth: 0 });
+  haloText(ctx, `/ ${DRILL_MAX}`, 558, 294, { size: 24, weight: 'bold', color: UI.dim, haloWidth: 0 });
+  drawStarRow(ctx, 720, 274, record.earnedStars, 15, 38);
+  const bestText = record.prevBest !== null && drill.total > record.prevBest ? `NEW BEST!  (PREV ${record.prevBest})` : `BEST  ${record.best} / ${DRILL_MAX}`;
+  pill(ctx, bestText, 720, 304, { size: 11, color: record.isNewBest ? '#241404' : UI.gold, fill: record.isNewBest ? UI.gold : 'rgba(246,196,83,0.14)', border: UI.gold, spacing: 1, height: 22 });
   const rating = DRILL_RATINGS.find(([min]) => drill.total >= min)[1];
-  haloText(ctx, rating, 640, 356, { size: 17, color: TEAMS[0].text, align: 'center', haloWidth: 0, spacing: 1 });
+  haloText(ctx, rating, 640, 344, { size: 16, color: TEAMS[0].text, align: 'center', haloWidth: 0, spacing: 1 });
+  haloText(ctx, `Star goals: ${DRILL_STAR_THRESHOLDS.map((n, i) => `${i + 1}★ ${n}`).join('   ·   ')}`, 640, 368, { size: 12, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
   const cell = 80;
   const left = 640 - (cell * drill.scores.length) / 2;
   drill.scores.forEach((points, i) => {
     const x = left + i * cell;
     ctx.fillStyle = points > 0 ? `${TEAMS[0].handleDark}cc` : 'rgba(255,255,255,0.05)';
     ctx.beginPath();
-    ctx.roundRect(x + 4, 384, cell - 8, 80, 10);
+    ctx.roundRect(x + 4, 390, cell - 8, 80, 10);
     ctx.fill();
     ctx.strokeStyle = points > 0 ? TEAMS[0].handle : 'rgba(140,170,230,0.25)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
-    haloText(ctx, `STONE ${i + 1}`, x + cell / 2, 402, { size: 10, color: UI.dim, align: 'center', haloWidth: 0, spacing: 1 });
-    haloText(ctx, String(points), x + cell / 2, 436, { size: 28, weight: '800', color: points > 0 ? '#ffffff' : 'rgba(255,255,255,0.35)', align: 'center', haloWidth: 0 });
-    haloText(ctx, ROSTERS[0][Math.floor(i / 2)].short, x + cell / 2, 456, { size: 11, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
+    haloText(ctx, `STONE ${i + 1}`, x + cell / 2, 408, { size: 10, color: UI.dim, align: 'center', haloWidth: 0, spacing: 1 });
+    haloText(ctx, String(points), x + cell / 2, 442, { size: 28, weight: '800', color: points > 0 ? '#ffffff' : 'rgba(255,255,255,0.35)', align: 'center', haloWidth: 0 });
+    haloText(ctx, ROSTERS[0][Math.floor(i / 2)].short, x + cell / 2, 462, { size: 11, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
   });
-  haloText(ctx, info.blurb, 640, 506, { size: 14, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
-  for (const button of matchOverButtons(true)) drawButton(ctx, button, hovered(button, mouse));
+  haloText(ctx, info.blurb, 640, 514, { size: 14, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
+  for (const button of matchOverButtons('drill')) drawButton(ctx, button, hovered(button, mouse));
+}
+
+/** The three-night Lantern Tour progress card shown after a tour match, lighting lanterns as you win. */
+function drawMatchTourCard(ctx, tour, cx, y, w, h, time) {
+  const left = cx - w / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(6,11,28,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(left, y, w, h, 14);
+  ctx.fill();
+  ctx.strokeStyle = tour.champion ? UI.gold : 'rgba(246,196,83,0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Scalloped cord holding the three festival lanterns.
+  const slot = w / TOUR_NIGHTS.length;
+  ctx.strokeStyle = 'rgba(210,180,120,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(left + 32, y + 18);
+  for (let i = 0; i < TOUR_NIGHTS.length; i += 1) {
+    const sx = left + i * slot;
+    ctx.quadraticCurveTo(sx + slot / 2, y + 32, i === TOUR_NIGHTS.length - 1 ? left + w - 32 : sx + slot, y + 18);
+  }
+  ctx.stroke();
+  TOUR_NIGHTS.forEach((styleKey, i) => {
+    const skip = SKIP_STYLES[styleKey];
+    const sx = left + i * slot + slot / 2;
+    const won = tour.wins[i];
+    const justPlayed = i === tour.night;
+    const result = tour.results[i];
+    const next = !tour.champion && i === nextTourNight(tour);
+    const pulse = justPlayed && won ? 0.85 + 0.15 * Math.sin(time * 7) : 1;
+    if (won) {
+      const halo = ctx.createRadialGradient(sx, y + 54, 4, sx, y + 54, 44 * pulse);
+      halo.addColorStop(0, 'rgba(255,205,110,0.48)');
+      halo.addColorStop(1, 'rgba(255,150,60,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, y + 54, 44 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.globalAlpha = won ? 1 : next ? 0.8 : 0.34;
+    drawLanternGlyph(ctx, sx, y + 52, 42, { glow: won ? pulse : next ? 0.3 : 0, iron: won ? '#2c1c08' : '#2a3656' });
+    ctx.restore();
+    haloText(ctx, `NIGHT ${i + 1}`, sx, y + 92, { size: 10, color: won ? UI.gold : next ? UI.teal : UI.faint, align: 'center', haloWidth: 0, spacing: 1.5 });
+    haloText(ctx, skip.name, sx, y + 111, { size: 14, weight: '800', color: won || next ? UI.text : UI.dim, align: 'center', haloWidth: 0 });
+    const status = won
+      ? result
+        ? `LIT · ${result.loons}–${result.ravens}`
+        : 'LANTERN LIT'
+      : justPlayed && result && !result.won
+        ? `LOST ${result.loons}–${result.ravens} · RETRY`
+        : next
+          ? 'NEXT NIGHT'
+          : 'AWAITING';
+    haloText(ctx, status, sx, y + 129, { size: 11, color: won ? '#ffd866' : justPlayed && !won ? '#ff8a9a' : next ? UI.teal : UI.faint, align: 'center', haloWidth: 0, spacing: 0.8 });
+  });
+  ctx.restore();
 }
 
 /** The result: the Lantern Cup, champion banner, final score, the linescore, the match in numbers, and rematch. */
@@ -610,21 +817,49 @@ export function drawMatchOver(ctx, state, mouse, time) {
     drawDrillResult(ctx, state, mouse, time);
     return;
   }
-  // Sky lanterns rising for the winners.
-  for (let i = 0; i < 26; i += 1) {
-    const x = ((i * 97) % 1280) + Math.sin(time + i) * 12;
-    const y = 720 - ((time * (22 + (i % 5) * 6) + i * 53) % 820);
-    const glow = ctx.createRadialGradient(x, y, 1, x, y, 18);
-    glow.addColorStop(0, 'rgba(255,214,120,0.9)');
-    glow.addColorStop(1, 'rgba(255,140,60,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(x, y, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffcf7a';
-    ctx.beginPath();
-    ctx.roundRect(x - 3.5, y - 5, 7, 9, 2);
-    ctx.fill();
+  const celebrate = !state.tour || state.tour.champion || match.winner === 0;
+  if (celebrate) {
+    // Sky lanterns rising for the winners.
+    for (let i = 0; i < 26; i += 1) {
+      const x = ((i * 97) % 1280) + Math.sin(time + i) * 12;
+      const y = 720 - ((time * (22 + (i % 5) * 6) + i * 53) % 820);
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 18);
+      glow.addColorStop(0, 'rgba(255,214,120,0.9)');
+      glow.addColorStop(1, 'rgba(255,140,60,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffcf7a';
+      ctx.beginPath();
+      ctx.roundRect(x - 3.5, y - 5, 7, 9, 2);
+      ctx.fill();
+    }
+  }
+  if (state.tour) {
+    const tour = state.tour;
+    const skip = SKIP_STYLES[state.skipKey];
+    const won = match.winner === 0;
+    const lit = tourWinsCount(tour);
+    card(ctx, 250, 108, 780, 534);
+    drawLanternCup(ctx, 640, 166, tour.champion ? 62 : 48, time);
+    const title = tour.champion
+      ? 'LANTERN TOUR CHAMPION!'
+      : won
+        ? `NIGHT ${tour.night + 1} WON · LANTERN LIT!`
+        : `NIGHT ${tour.night + 1} TO ${skip.short.toUpperCase()}`;
+    haloText(ctx, title, 640, 236, { size: tour.champion ? 32 : 30, color: won ? UI.gold : TEAMS[1].text, align: 'center', family: FONT.serif, haloWidth: 0, spacing: 1.5 });
+    haloText(ctx, `Loons ${match.totals[0]}  –  ${match.totals[1]} ${skip.name} (${skip.title})`, 640, 270, { size: 20, weight: '800', color: UI.text, align: 'center', haloWidth: 0 });
+    drawMatchTourCard(ctx, tour, 640, 294, 660, 146, time);
+    const summary = tour.champion
+      ? `All three lanterns burn bright across Lantern Lake. Tour Cups won: ${tour.cups}.`
+      : won
+        ? `${lit}/3 lanterns lit · ${SKIP_STYLES[TOUR_NIGHTS[nextTourNight(tour)]].name} awaits on the ice.`
+        : `${lit}/3 lanterns lit · Progress is saved. Step back out and beat ${skip.short}.`;
+    haloText(ctx, summary, 640, 502, { size: 15, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
+    haloText(ctx, `${AI_LEVELS[state.levelKey].name} AI · ${match.linescore[0].length} ends played`, 640, 528, { size: 12, color: UI.teal, align: 'center', haloWidth: 0, spacing: 1.2 });
+    for (const button of matchOverButtons(matchOverKind(state))) drawButton(ctx, button, hovered(button, mouse));
+    return;
   }
   card(ctx, 250, 118, 780, 524);
   const winner = TEAMS[match.winner];
@@ -641,5 +876,5 @@ export function drawMatchOver(ctx, state, mouse, time) {
   tiles.forEach(([label, value, color], i) => statTile(ctx, 302 + i * 230, 440, 216, label, value, color));
   const human = state.mode === 'cpu' ? (match.winner === 0 ? 'A fine night on the lake. The Ravens tip their toques.' : 'The Ravens take it tonight. Call a rematch and steal one back.') : 'Good curling!';
   haloText(ctx, human, 640, 532, { size: 15, weight: 'normal', color: UI.dim, align: 'center', haloWidth: 0 });
-  for (const button of matchOverButtons()) drawButton(ctx, button, hovered(button, mouse));
+  for (const button of matchOverButtons(matchOverKind(state))) drawButton(ctx, button, hovered(button, mouse));
 }

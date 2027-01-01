@@ -222,15 +222,53 @@ export function drawButton(ctx, button, hovered) {
   if (dot) {
     ctx.fillStyle = UI.gold;
     ctx.beginPath();
-    ctx.arc(x + 11, y + h / 2, 3.5, 0, Math.PI * 2);
+    ctx.arc(x + 9.5, y + h / 2, 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
   const spacing = button.primary ? 2 : 0.3;
   // A long label steps its type down rather than run under the selection dot or the edge.
   let size = button.size ?? (button.primary ? 20 : 15);
-  const room = w - (dot ? 28 : 16);
+  const room = w - (dot ? 24 : 16);
   while (size > 10 && textWidth(ctx, button.label, size, 'bold', spacing) > room) size -= 1;
-  haloText(ctx, button.label, x + w / 2 + (dot ? 5 : 0), y + h / 2 + size / 3, { size, color, align: 'center', haloWidth: 0, spacing });
+  const labelY = button.labelY !== undefined ? y + button.labelY : y + h / 2 + size / 3;
+  haloText(ctx, button.label, x + w / 2 + (dot ? 4 : 0), labelY, { size, color, align: 'center', haloWidth: 0, spacing });
+  ctx.restore();
+}
+
+/** A five-pointed star centred at (cx, cy): glowing gold when filled, crisp outline when empty. */
+export function drawStar(ctx, cx, cy, r, filled, { color = UI.gold, emptyColor = 'rgba(155,178,224,0.42)' } = {}) {
+  const inner = r * 0.44;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rad = i % 2 === 0 ? r : inner;
+    const px = cx + Math.cos(a) * rad;
+    const py = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  if (filled) {
+    ctx.shadowColor = 'rgba(255,205,90,0.65)';
+    ctx.shadowBlur = r * 0.9;
+    const g = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    g.addColorStop(0, '#fff2b8');
+    g.addColorStop(0.55, color);
+    g.addColorStop(1, '#cf881c');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,244,196,0.75)';
+    ctx.lineWidth = Math.max(0.8, r * 0.08);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = 'rgba(12,20,44,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = emptyColor;
+    ctx.lineWidth = Math.max(1, r * 0.12);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
