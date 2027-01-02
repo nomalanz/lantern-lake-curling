@@ -437,6 +437,49 @@ uses a gently tilted pinhole projection:
   under `game/src/render/` changed. `core/`, `ai/`, `audio/`, `input/`, `match-session.js` and
   `main.ts` are untouched.
 
+## Curler character redesign (2027-01-02)
+
+Following review feedback that the miniature curler silhouettes still looked boxy, squat, and
+awkward under the 34° tilted camera, `game/src/render/curler-figures.js` was redesigned end to end
+while keeping all exported signatures (`drawPortrait`, `skipWorldPos`, `drawSkip`,
+`drawCelebrator`, `drawCelebration`, `drawThrower`, `sweeperPositions`, `drawSweeper`,
+`drawSweepers`), physics, AI, rules, input, audio, and camera code untouched:
+
+- **Proportions for the tilted 2.5D view**: corrected the screen-height imbalance caused by
+  vertical `z` foreshortening (`TILT_SIN = 0.5592`), shifting from bobblehead ratios (46% head / 30%
+  torso / 24% legs) to athletic stylized proportions (legs 37%, torso 39%, head+toque 24%, head
+  width ~half shoulder width).
+- **Articulated limbs, boots, and brooms**: replaced straight stroke limbs with smooth tapered
+  two-segment capsules (`drawTwoSegLimb`, continuous outer ink pass, dual-tone fill, lit rim,
+  tailored cuff), proper pelvis/hip bridge behind jacket hems, foreshortened front/back curling
+  shoes vs side-profile boots (with white Teflon slider soles), far-arm-behind-torso layering, and
+  slim graphite brooms with short grip butts, ferrules, and grounded/raised pads (zero shaft over
+  the skip's face).
+- **Distinct named curlers and expressive faces**: added `CHARACTER_PROFILES` keyed by player name
+  for all 10 named curlers (Maren Voss, Tobi Okafor, Ines Larkin, Oda Strand, Juno Pike, Bram
+  Kettle, Lise Marrow, Wren Adair, Corvin Hale, Sable Quist) — distinct skin tones, hair styles
+  and colours (bangs, coiled, ponytail, braid, bob, wavy, short, sweep, slick), beard/goatee for
+  Bram and Corvin, knit toque accent bands, ribbed curved cuffs, multi-tuft pom-poms, and draped
+  striped scarves with fringe (streaming backward on the lunging thrower, never poking straight
+  up in back views). Faces include brows, eyes with sclera/catchlights (or happy squints when
+  cheering), nose shading, radial rosy cheeks, ears, forehead brim shadow, and mood-driven mouths
+  (`calm`, `call`, `effort`, `focus`, `cheer`). `drawPortrait` matches the ice figures 1-to-1.
+- **Four distinct poses**:
+  - *Skip* (`drawSkip`): composed 3/4 stance down the sheet with waist-high broom grip clear of the
+    chin, bouncing/leaning/shouting when calling `HURRY HARD!`.
+  - *Sweeper* (`drawSweeper`): forward-leaning hustle with bent knees, striding boots, and grips
+    close to chest/waist while scrubbing (upright jog when holding off).
+  - *Thrower* (`drawThrower`): low curling delivery lunge with extended toe-drag trailing leg,
+    tucked white-soled sliding leg balanced beneath the chest, far-side gloved stabilizer broom,
+    wind-streamed scarf, and delivery arm cupping the stone handle (or open follow-through).
+  - *Celebration* (`drawCelebrator`): three varied jumping victory poses (one-arm high broom raise
+    with fist pump, two-handed diagonal hoist, and angled sweep cheer) with raised broom pads kept
+    cleanly below the festival lanterns.
+- **Performance & scope**: removed per-frame `shadowBlur` inside world figures (only the single
+  call-plate medallion keeps its glow). Solo `play-test.mjs` dropped from `1013 s` to `721 s`
+  (~29% faster). Only `game/src/render/curler-figures.js` and the three action screenshots changed
+  (`3-title.jpg` is byte-identical to the previous pass).
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
@@ -463,7 +506,7 @@ uses a gently tilted pinhole projection:
   planner and sweep controller) until that moment, then sets `window.__shotReady`. `?shot=title`
   and `?shot=help` paint the menu and the guide.
 
-The game is 43 source files (index.html and 42 modules), 9,164 lines and 383,319 bytes in all.
+The game is 43 source files (index.html and 42 modules), 10,101 lines and 424,150 bytes in all.
 `tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -718,6 +761,44 @@ The game is 43 source files (index.html and 42 modules), 9,164 lines and 383,319
     `53f0820b…918d`), schema `makefun/dossier/v1`, 4 images, text `163,682` chars (cut at
     `163,840` bytes; `curler-figures.js` shown through line 212 of 659, with 19 files and
     `221,509` bytes left out).
+- **After the curler character redesign** (2027-01-02; these figures replace the screenshot,
+  play-test, modes and gate figures above):
+  - Scope, syntax & offline scan: `git diff --stat` confirms only `game/src/render/curler-figures.js`
+    and `screenshots/` changed (`curler-figures.js` is `1,596` lines, `67,003` bytes). `node --check`
+    passes on all 42 modules under `game/src`. Offline scan (`https?://`, `fetch(`,
+    `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, symlinks) is clean.
+  - Physics & AI unchanged: `node tools/tune-physics.mjs` matches baseline exactly (`2.202 m/s`,
+    `28.7 s`, curl `1.13 m`, hog-to-hog `14.4 s`, swept `6.06 m` farther, draw miss `0.014 m`, hit
+    within `0.001 m`). `node tools/simulate-matches.mjs 3 provincial` matches baseline exactly
+    (`13` ends, hammer `10` / steals `2` / blanks `1`, `208` calls: guard `16`, draw `65`, raise
+    `7`, takeout `37`, hit-and-roll `51`, come-around `17`, freeze `8`, peel `5`, throw-through
+    `2`; mean `103 ms`).
+  - Gallery & visual inspection: rendered a high-resolution scratch gallery showing all poses
+    (`drawSkip` calm/calling, `drawSweeper` front/back, `drawThrower` holding/release against a real
+    stone, `drawCelebrator` variants `0`/`1`/`2`) and all 10 named curlers (`drawPortrait` +
+    front/back views), plus live play-test probes (`01-first-aim.jpg`, `end-1.jpg`, `sweep-01.jpg`,
+    `sweep-09.jpg`) confirming natural proportions, faces, hair, boots, brooms, and lantern headroom.
+  - Screenshots (retaken with the same four filenames and queries in `shots.json`, verified
+    byte-identical across two consecutive captures):
+    - `1-cover.jpg`: `214,570` bytes (`e50def8ff8f42871f7806c22cef7132462111f1c731c600f825ff9baaef7a8b1`, quality `90`).
+    - `2-delivery.jpg`: `214,540` bytes (`4dcab1f267f0ff286e5f8be91b9f1cc9514466f99a24fb05fda01108f03908e1`, quality `90`).
+    - `3-title.jpg`: `180,780` bytes (`c341336a9926b1c86359ac335f66301fbd13c7a5a7ec83c02368e304e2b341cb`, quality `90`, unchanged).
+    - `4-end.jpg`: `179,151` bytes (`feacd80b9bcaeab085c9d01ee61948f50f2297503729afc7d6bf122a1000149a`, quality `90`).
+  - Play-test (`node tools/play-test.mjs --seed 5`, solo, 1280×720): **PASSED** in `721 s`
+    (`12m 02s`), `16` Loons stones thrown, `2` ends (`0–3`, Ravens `2` then Ravens `1`), peak sweep
+    `1.00`, `H`/`Esc`/`P` pause clock freeze, `Tab` turn flip, wheel weight `21 -> 83`, rematch
+    started, zero page problems.
+  - Modes test (`node tools/play-modes.mjs --seed 7`, solo): **PASSED** in `24m 45s`, zero page
+    problems. Draw `1 2 3 2 2 3 3 2 = 18` (1★, saved), Takeout `4 4 4 4 4 4 3 4 = 31` (3★, saved),
+    Come-Around `4 4 3 4 2 0 2 1 = 20` (2★, saved), hotseat `3–2` (`[[3,0],[0,2]]`, `32` stones
+    thrown), Lantern Tour Night 1 vs Wren **won `5–2`** with lantern lit persisted to
+    `localStorage`.
+  - Gate: two fresh runs of `MAKEFUN_OUTPUT_DIR=... node main.ts` gave byte-identical output across
+    all `48` files (tree hash `7f7daef395952a5acf318a353e3f9bc1cac83e6ed45ac1f1aeaaeb89a9f862f6`).
+    `dossier.json` is `1,220,536` bytes (`332185832b4ca813ae52216e7c1d71d3c46bfdaad2a2147faa199f9daf28aeb5`),
+    schema `makefun/dossier/v1`, `4` images, text `163,767` chars (cut at `163,840` bytes;
+    `curler-figures.js` shown through line `181` of `1,596`, with `19` files and `262,258` bytes
+    left out).
 
 ## Known weaknesses (honest list at the close of round 2)
 
@@ -726,17 +807,18 @@ The game is 43 source files (index.html and 42 modules), 9,164 lines and 383,319
 - The lantern strings hang over the top 50 px of the rink. Under the 34° tilt the house's far rim
   now sits cleanly below the festival lanterns at 1.42x close-up (though a skip standing near the
   top edge can still approach the bottom of a hanging lantern).
-- Headless software-canvas rendering is slower than before (`play-test.mjs` solo grew from `711 s`
-  to `1013 s`, ~1.42×) due to per-frame projected `shadowBlur` rings, 24 perspective pebble strips,
-  upright curlers, standing lanterns and layered conifers.
+- Headless software-canvas rendering is faster than the first tilted 2.5D build (`play-test.mjs`
+  solo dropped from `1013 s` to `721 s` after removing per-frame figure `shadowBlur`), though still
+  close to the earlier flat-camera `711 s` due to per-frame projected `shadowBlur` rings, 24
+  perspective pebble strips, upright curlers, standing lanterns and layered conifers.
 - The dark ice relies on glow and screen blending. On a dim or low-contrast display the eight-foot
   and the ice are close in value; the ring edges and stone glows are what separate them.
 
-- **The dossier text still cannot hold the whole game.** The source is about 383 KB and the text
-  stops at 160 KiB, so 19 files (`221,509` bytes) are left out. The dossier names none of them; it
+- **The dossier text still cannot hold the whole game.** The source is about 424 KB and the text
+  stops at 160 KiB, so 19 files (`262,258` bytes) are left out. The dossier names none of them; it
   gives only a count. To make up for that, `main.js` opens with a summary of the game, modes, skips,
-  Lantern Tour, drill stars, rules and folders. `curler-figures.js` is shown through line 212 of
-  659; the later render files (`rule-overlays`, `scoreboard`, `rink-surroundings`,
+  Lantern Tour, drill stars, rules and folders. `curler-figures.js` is shown through line 181 of
+  1,596; the later render files (`rule-overlays`, `scoreboard`, `rink-surroundings`,
   `festival-lanterns`, `stone-sprites`, `shot-guides`, `night-lighting`, `end-review`,
   `menu-screens`, `control-panel`, `ice-effects`, `sheet-minimap`, `frame-stepper`, inputs,
   `canvas-surface`, `sound-synth`, `screenshot-scenes`) are omitted. Fitting everything would mean
