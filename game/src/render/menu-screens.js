@@ -11,7 +11,7 @@ import { nextTourNight, tourWinsCount } from '../game/progress-store.js';
 import { TOUR_NIGHTS } from '../game/match-session.js';
 import { TEAMS, RINK, ROSTERS } from '../game/team-identity.js';
 import { TITLE_ROWS, matchOverButtons, matchOverKind, pauseButtons, titleButtons } from '../input/menu-layout.js';
-import { paintHouse, ICE_COLORS } from './ice-sheet.js';
+import { getPebblePattern, paintHouse, ICE_COLORS } from './ice-sheet.js';
 import { TILT_COS, TILT_SIN } from '../game/rink-camera.js';
 import { drawLinescore, linescoreWidth } from './scoreboard.js';
 import { drawStone } from './stone-sprites.js';
@@ -160,9 +160,9 @@ function drawSky(ctx, time) {
 /** The club crest beside the menu: a round window of pebbled ice framed in lantern gold, with a house, a few stones and a polished lane swept into the four-foot. */
 function drawTitleCrest(ctx, time) {
   const cx = 985;
-  const cy = 392;
-  const radius = 196;
-  const k = 84;
+  const cy = 370;
+  const radius = 186;
+  const k = 81;
   ctx.save();
   // Warm light round the crest.
   const halo = ctx.createRadialGradient(cx, cy, radius * 0.8, cx, cy, radius * 1.45);
@@ -189,6 +189,15 @@ function drawTitleCrest(ctx, time) {
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
   // Centre line and tee line under the paint's neighbours, echoing the tilted 3D house inside the gold bezel.
+  const pebble = getPebblePattern(ctx);
+  if (pebble) {
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    pebble.setTransform(new DOMMatrix().translate(cx - radius, cy - radius).scale(0.5, 0.5 * TILT_COS));
+    ctx.fillStyle = pebble;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
   paintHouse(ctx, cx + 18, cy, k, TILT_COS);
   ctx.fillStyle = 'rgba(169,220,255,0.55)';
   ctx.fillRect(cx - radius, Math.round(cy) - 1, radius * 2, 2);
@@ -255,7 +264,7 @@ function drawTitleCrest(ctx, time) {
   }
   drawLanternGlyph(ctx, cx, cy - radius - 8, 64, { glow: 0.9 + 0.1 * Math.sin(time * 6) });
   // The two clubs named on a ribbon under the crest.
-  const ribbonY = cy + radius + 34;
+  const ribbonY = cy + radius + 36;
   const text = `${TEAMS[0].longName.toUpperCase()}  ·  ${TEAMS[1].longName.toUpperCase()}`;
   const w = textWidth(ctx, text, 12, 'bold', 2) + 48;
   ctx.fillStyle = 'rgba(8,14,34,0.85)';
@@ -411,7 +420,7 @@ function drawTitleTourCard(ctx, tour, x, y, w, h, time) {
 export function drawTitleScreen(ctx, state, mouse, time) {
   drawSky(ctx, time);
   drawTitleCrest(ctx, time);
-  drawSkillsBestStrip(ctx, state.progress.drills, 985, 648);
+  drawSkillsBestStrip(ctx, state.progress.drills, 985, 636);
   ctx.save();
   ctx.shadowColor = 'rgba(255,190,80,0.65)';
   ctx.shadowBlur = 34;
@@ -559,7 +568,7 @@ function drawScoringDiagram(ctx, cx, cy) {
 }
 
 export function drawHelpOverlay(ctx) {
-  ctx.fillStyle = 'rgba(3,6,16,0.72)';
+  ctx.fillStyle = 'rgba(3,6,16,0.8)';
   ctx.fillRect(0, 0, 1280, 720);
   card(ctx, 60, 54, 1160, 612);
   haloText(ctx, 'HOW TO PLAY AT LANTERN LAKE', 640, 104, { size: 28, color: UI.gold, align: 'center', family: FONT.serif, haloWidth: 0, spacing: 2 });

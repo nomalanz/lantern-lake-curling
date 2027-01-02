@@ -480,6 +480,48 @@ while keeping all exported signatures (`drawPortrait`, `skipWorldPos`, `drawSkip
   (~29% faster). Only `game/src/render/curler-figures.js` and the three action screenshots changed
   (`3-title.jpg` is byte-identical to the previous pass).
 
+## Final visual polish pass (2027-01-02)
+
+Targeted, rendering-only polish pass aimed at cover impact, thumbnail readability (`768×432` cover,
+`256×144` others), lighting hierarchy, guide/HUD separation, title composition, and end-screen
+contrast. No files under `core/`, `ai/`, `audio/`, `input/`, `game/`, `main.ts`, or `shots.json`
+were modified (`8` files under `game/src/render/`, `+80/−47` lines):
+
+- **Softer lantern reflections & lighting hierarchy** (`night-lighting.js`, `scene-renderer.js`):
+  - Softened and widened the vertical amber reflection columns along the boards (`COLUMN_REACH`
+    `0.85` -> `0.78`, `colRx` `0.24` -> `0.34`, core alpha `0.72` -> `0.24` in warmer amber, outer
+    alpha `0.44` -> `0.26`, edge glint `0.4` -> `0.22`) and deepened the edge night wash (`0.38` ->
+    `0.46`) so bright vertical streaks no longer compete with the house, stones, or sweepers.
+  - Widened stone club-glow contrast: `GLOW_IN_PLAY` `1.5` -> `1.75` and `GLOW_AT_REST` `0.55` ->
+    `0.45`, making the running stone pop unmistakably in `1-cover.jpg` and `2-delivery.jpg`.
+- **Cleaner black-glass ice** (`ice-sheet.js`, `rink-surroundings.js`):
+  - Dialed perspective pebble opacity from `0.55` to `0.36`, fine snowfall opacity from
+    `0.35 + 0.2r` to `0.22 + 0.14r`, and near bokeh flake peak alpha from `0.55` to `0.42` so the
+    sheet reads as sleeker dark glass and frost bursts, trails, and stones stand out cleanly.
+  - Exported `getPebblePattern(ctx)` so the title crest shares the real cached pebble texture.
+- **Guide & HUD separation** (`shot-guides.js`, `control-panel.js`):
+  - Fixed `WHOA`/`HURRY` forecast pills touching in close-up scenes (`1-cover.jpg`, `sweep.jpg`) by
+    measuring rendered pill widths and enforcing an `8 px` minimum gap, while keeping off-screen
+    rest pills suppressed (e.g., wide mid-sheet view in `2-delivery.jpg`).
+  - Lifted the bottom weight gauge `5 px` (`GAUGE.y` `679` -> `674`) and trimmed its bottom
+    pointer triangle (`h + 13` -> `h + 9`) so it clears the `Right-click · Q E turn` key hint.
+- **Title screen balance & help dim** (`menu-screens.js`):
+  - Balanced the right column (`cy` `392` -> `370`, `radius` `196` -> `186`, `k` `84` -> `81`,
+    ribbon `cy + radius + 36`, `DRILL BESTS` strip `y` `648` -> `636`) for clean vertical breathing
+    room above and below `DRILL BESTS`.
+  - Overlaid the cached pebble pattern inside the clipped crest window at `0.28` alpha so the
+    crest matches the pebbled ice of the sheet.
+  - Darkened the help overlay backdrop slightly (`0.72` -> `0.8`) to reduce background distraction.
+- **End-screen clarity** (`end-review.js`, `scene-renderer.js`):
+  - Used high-contrast warm white numeral ink (`#fff8f2` with dark crimson halo) on the crimson
+    Ravens points medallion (keeping `#1a1004` on gold Loons / blank medallions) so the score pops
+    cleanly at `256×144` thumbnail size.
+  - Slightly deepened the end-measure dim wash (`0.3` -> `0.36`) so the measuring tape, counting
+    badges, and result card stand out more sharply.
+  - Shifted `cheerSpots` `y` positions inward (`[-1.05, -0.35, 0.35, 1.05]` ->
+    `[-0.78, -0.18, 0.42, 1.02]`) so the top celebrating Raven's hoisted broom clears the festival
+    lantern row cleanly in `4-end.jpg`.
+
 ## Source layout (`game/src/`, one job per file)
 
 - `core/`: `sheet-geometry` (lines and house), `stone-physics` (motion, curl, sweeping, collisions),
@@ -506,7 +548,7 @@ while keeping all exported signatures (`drawPortrait`, `skipWorldPos`, `drawSkip
   planner and sweep controller) until that moment, then sets `window.__shotReady`. `?shot=title`
   and `?shot=help` paint the menu and the guide.
 
-The game is 43 source files (index.html and 42 modules), 10,101 lines and 424,150 bytes in all.
+The game is 43 source files (index.html and 42 modules), 10,134 lines and 425,721 bytes in all.
 `tools/` (not part of the game) holds the development scripts listed below.
 
 ## Verification (all run in this session)
@@ -799,6 +841,43 @@ The game is 43 source files (index.html and 42 modules), 10,101 lines and 424,15
     schema `makefun/dossier/v1`, `4` images, text `163,767` chars (cut at `163,840` bytes;
     `curler-figures.js` shown through line `181` of `1,596`, with `19` files and `262,258` bytes
     left out).
+- **After the final visual polish pass** (2027-01-02; these figures replace the screenshot,
+  play-test, modes and gate figures above):
+  - Scope, syntax & offline scan: `git diff --stat` confirms only `8` files under
+    `game/src/render/` (`+80/−47` lines) and the `4` images under `screenshots/` changed (plus
+    `BUILD-NOTES.md`). `node --check` passes on all `42` modules under `game/src`. Offline scan
+    (`https?://`, `fetch(`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, symlinks)
+    is clean.
+  - Physics & AI unchanged: `node tools/tune-physics.mjs` matches baseline exactly (`2.202 m/s`,
+    `28.7 s`, curl `1.13 m`, hog-to-hog `14.4 s`, swept `6.06 m` farther, draw miss `0.014 m`, hit
+    within `0.001 m`). `node tools/simulate-matches.mjs 3 provincial` matches baseline exactly
+    (`13` ends, hammer `10` / steals `2` / blanks `1`, `208` calls: guard `16`, draw `65`, raise
+    `7`, takeout `37`, hit-and-roll `51`, come-around `17`, freeze `8`, peel `5`, throw-through
+    `2`; mean `148 ms`).
+  - Screenshots & contact sheet (retaken with the same four filenames and queries in `shots.json`,
+    verified byte-identical across two independent captures; before/after `768×432` cover +
+    `256×144` thumbnail contact sheets and probes for `aim`, `guard`, `sweep`, and `help` checked
+    by eye):
+    - `1-cover.jpg`: `202,950` bytes (`d3cf060208a56f3bc8e26854859cbff6efb5744622ab5c03690f6d6779f736e6`, quality `90`).
+    - `2-delivery.jpg`: `202,166` bytes (`02b3ef9922185a85b214743fc013648577efb0f3ba18e6ae93055bbc247280b7`, quality `90`).
+    - `3-title.jpg`: `181,445` bytes (`383f8c89fffd493b83fd34d647c30d80e3498f69317df80f656de80a060f5410`, quality `90`).
+    - `4-end.jpg`: `166,391` bytes (`7c193c3a1a5677b6be0a162c9467607c4dbb00eac47c620c2749f1f64ee0822b`, quality `90`).
+  - Play-test (`node tools/play-test.mjs --seed 5`, solo, 1280×720): **PASSED** in `721 s`
+    (`12m 02s`), `16` Loons stones thrown, `2` ends (`0–1`, blank then Ravens `1`), peak sweep
+    `1.00`, `H`/`Esc`/`P` pause clock freeze, `Tab` turn flip, wheel weight `21 -> 83`, rematch
+    started, zero page problems. Live probes (`00-title.jpg`, `01-first-aim.jpg`, `sweep-06.jpg`,
+    `end-2.jpg`, `match-over.jpg`) checked by eye.
+  - Modes test (`node tools/play-modes.mjs --seed 7`, solo): **PASSED** in `20m 41s`, zero page
+    problems. Draw `1 2 3 2 2 3 3 2 = 18` (1★, saved), Takeout `4 4 4 4 4 4 3 4 = 31` (3★, saved),
+    Come-Around `4 4 3 4 2 0 2 1 = 20` (2★, saved), hotseat `3–1` (`[[3,0],[0,1]]`, `32` stones
+    thrown), Lantern Tour Night 1 vs Wren lost `0–3` with retry state persisted honestly to
+    `localStorage`.
+  - Gate: two fresh runs of `MAKEFUN_OUTPUT_DIR=... node main.ts` gave byte-identical output across
+    all `48` files (tree hash `a599e1624e0a25bd475f08ff47947fa1b99934dba87abbb5ca30d0a7d033fffe`).
+    `dossier.json` is `1,172,437` bytes (`a9b72757a520bd3eeb9964c405107e5435d8f38e1651d01bf67034718b0e4a9e`),
+    schema `makefun/dossier/v1`, `4` images, text `163,789` chars (cut at `163,840` bytes;
+    `curler-figures.js` shown through line `174` of `1,596`, with `19` files and `263,807` bytes
+    left out).
 
 ## Known weaknesses (honest list at the close of round 2)
 
@@ -814,10 +893,10 @@ The game is 43 source files (index.html and 42 modules), 10,101 lines and 424,15
 - The dark ice relies on glow and screen blending. On a dim or low-contrast display the eight-foot
   and the ice are close in value; the ring edges and stone glows are what separate them.
 
-- **The dossier text still cannot hold the whole game.** The source is about 424 KB and the text
-  stops at 160 KiB, so 19 files (`262,258` bytes) are left out. The dossier names none of them; it
+- **The dossier text still cannot hold the whole game.** The source is about 426 KB and the text
+  stops at 160 KiB, so 19 files (`263,807` bytes) are left out. The dossier names none of them; it
   gives only a count. To make up for that, `main.js` opens with a summary of the game, modes, skips,
-  Lantern Tour, drill stars, rules and folders. `curler-figures.js` is shown through line 181 of
+  Lantern Tour, drill stars, rules and folders. `curler-figures.js` is shown through line 174 of
   1,596; the later render files (`rule-overlays`, `scoreboard`, `rink-surroundings`,
   `festival-lanterns`, `stone-sprites`, `shot-guides`, `night-lighting`, `end-review`,
   `menu-screens`, `control-panel`, `ice-effects`, `sheet-minimap`, `frame-stepper`, inputs,

@@ -29,8 +29,8 @@ import { TEAMS } from '../game/team-identity.js';
 const OUT_FADE = 0.9;
 const TILT = { cos: TILT_COS, sin: TILT_SIN };
 /** Club light under the stones: the one in play brightest, those at rest turned down. */
-const GLOW_IN_PLAY = 1.5;
-const GLOW_AT_REST = 0.55;
+const GLOW_IN_PLAY = 1.75;
+const GLOW_AT_REST = 0.45;
 
 function visibleStones(camera, state) {
   const result = [];
@@ -129,7 +129,7 @@ function drawCallPlate(ctx, state) {
 function cheerSpots(stones) {
   const inPlay = stones.filter((stone) => stone.inPlay);
   const room = (spot) => Math.min(9, ...inPlay.map((stone) => Math.hypot(stone.x - spot.x, stone.y - spot.y)));
-  return [-1.05, -0.35, 0.35, 1.05]
+  return [-0.78, -0.18, 0.42, 1.02]
     .map((y) => ({ x: SHEET.farTeeX + 2.5, y, facing: Math.PI }))
     .map((spot) => ({ spot, room: room(spot) }))
     .sort((a, b) => b.room - a.room)

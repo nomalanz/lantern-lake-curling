@@ -8,7 +8,7 @@ import { PHASE, crewFor, currentAim, isHumanTurn, thrower } from '../game/match-
 import { TEAMS } from '../game/team-identity.js';
 import { UI, drawTurnIcon, glassPanel, haloText, keycap, pill, textWidth } from './ui-kit.js';
 
-const GAUGE = { x: 372, y: 679, w: 500, h: 16 };
+const GAUGE = { x: 372, y: 674, w: 500, h: 16 };
 const ZONE_COLORS = { short: ['#5a6684', '#3e4760'], guard: ['#2cc4a8', '#14806d'], draw: ['#4f74e8', '#2a45a8'], tap: ['#9a72f0', '#6440b8'], hit: ['#f0a33a', '#b86e14'], peel: ['#ec5068', '#a8203a'] };
 const KEY_HINTS = [
   ['Mouse', 'broom'],
@@ -68,9 +68,9 @@ function drawWeightGauge(ctx, weight) {
   ctx.shadowBlur = 0;
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(mx - 6, y + h + 13);
-  ctx.lineTo(mx + 6, y + h + 13);
-  ctx.lineTo(mx, y + h + 6);
+  ctx.moveTo(mx - 5, y + h + 9);
+  ctx.lineTo(mx + 5, y + h + 9);
+  ctx.lineTo(mx, y + h + 3);
   ctx.closePath();
   ctx.fillStyle = '#ffffff';
   ctx.fill();

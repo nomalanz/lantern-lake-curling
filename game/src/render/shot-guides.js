@@ -279,15 +279,30 @@ export function drawSweepForecastLabels(ctx, camera, guide, team) {
   if (!guide) return;
   const held = projectPoint(camera, guide.unswept.rest.x, guide.unswept.rest.y, 0.08);
   const swept = projectPoint(camera, guide.swept.rest.x, guide.swept.rest.y, 0.08);
+  const showHeld = held.x >= 0 && held.x <= 1280;
+  const showSwept = swept.x >= 0 && swept.x <= 1280;
+  if (!showHeld && !showSwept) return;
   const rHeld = STONE_RADIUS * held.scale;
   const rSwept = STONE_RADIUS * swept.scale;
-  const hx = held.x;
-  const hy = held.y - rHeld - 16;
-  let px = swept.x;
-  const py = swept.y - rSwept - 16;
-  if (Math.abs(px - hx) < 62 && Math.abs(py - hy) < 22) px = hx + (px >= hx ? 62 : -62);
-  pill(ctx, 'WHOA', hx, hy, { size: 11, color: '#bfe6ff', fill: CHIP_FILL, border: 'rgba(168,220,255,0.55)', spacing: 1.2 });
-  pill(ctx, 'HURRY', px, py, { size: 11, color: TEAMS[team].text, fill: CHIP_FILL, border: `${TEAMS[team].handle}99`, spacing: 1.2 });
+  const whoaW = textWidth(ctx, 'WHOA', 11, 'bold', 1.2) + 18;
+  const hurryW = textWidth(ctx, 'HURRY', 11, 'bold', 1.2) + 18;
+  let hx = Math.min(1268 - whoaW / 2, Math.max(12 + whoaW / 2, held.x));
+  const hy = Math.max(VIEW.top + 18, held.y - rHeld - 16);
+  let px = Math.min(1268 - hurryW / 2, Math.max(12 + hurryW / 2, swept.x));
+  const py = Math.max(VIEW.top + 18, swept.y - rSwept - 16);
+  if (showHeld && showSwept) {
+    const minSep = (whoaW + hurryW) / 2 + 8;
+    if (Math.abs(px - hx) < minSep && Math.abs(py - hy) < 24) {
+      const dir = px >= hx ? 1 : -1;
+      px = hx + dir * minSep;
+      if (px > 1268 - hurryW / 2 || px < 12 + hurryW / 2) {
+        px = Math.min(1268 - hurryW / 2, Math.max(12 + hurryW / 2, px));
+        hx = px - dir * minSep;
+      }
+    }
+  }
+  if (showHeld) pill(ctx, 'WHOA', hx, hy, { size: 11, color: '#bfe6ff', fill: CHIP_FILL, border: 'rgba(168,220,255,0.65)', spacing: 1.2 });
+  if (showSwept) pill(ctx, 'HURRY', px, py, { size: 11, color: TEAMS[team].text, fill: CHIP_FILL, border: `${TEAMS[team].handle}bb`, spacing: 1.2 });
 }
 
 /** Contiguous swept runs of the current trail as one path, so overlapping joints do not bead. */

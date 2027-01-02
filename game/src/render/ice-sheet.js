@@ -101,6 +101,12 @@ function makePebbleTile() {
 
 let pebblePattern = null;
 
+/** Cached repeating pebble pattern for overlays such as the title crest. */
+export function getPebblePattern(ctx) {
+  if (!pebblePattern) pebblePattern = ctx.createPattern(makePebbleTile(), 'repeat');
+  return pebblePattern;
+}
+
 /** A painted band from `inner` to `outer` pixels: flat paint, a touch deeper right at both edges. */
 function paintBand(ctx, cx, cy, inner, outer, deep, mid, light) {
   const band = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
@@ -550,7 +556,7 @@ function drawPerspectivePebble(ctx, camera) {
   traceIceQuad(ctx, camera);
   ctx.clip();
   ctx.fillStyle = pebblePattern;
-  ctx.globalAlpha = 0.55;
+  ctx.globalAlpha = 0.36;
   for (let i = 0; i < strips; i += 1) {
     const y0 = -hw + i * step;
     const y1 = y0 + step;

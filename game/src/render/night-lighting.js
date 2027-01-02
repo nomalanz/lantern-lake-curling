@@ -8,7 +8,7 @@ import { LANTERN_OFFSET, lanternPostXs } from './rink-surroundings.js';
 
 const POOL_REACH = 2.5;
 /** Half the length of a lantern's reflection column, in metres: it fades before the centre line. */
-const COLUMN_REACH = 0.85;
+const COLUMN_REACH = 0.78;
 
 /** Warm light from every lantern in view, lying on the tilted ice and fading toward the centre line. */
 export function drawLanternPools(ctx, camera, time) {
@@ -20,10 +20,10 @@ export function drawLanternPools(ctx, camera, time) {
   ctx.clip();
   // The night settles on the ice first, deeper toward the boards, so the lantern light shows on it.
   const night = ctx.createLinearGradient(0, far.y, 0, near.y);
-  night.addColorStop(0, 'rgba(2,6,18,0.38)');
-  night.addColorStop(0.3, 'rgba(2,6,18,0)');
-  night.addColorStop(0.7, 'rgba(2,6,18,0)');
-  night.addColorStop(1, 'rgba(2,6,18,0.38)');
+  night.addColorStop(0, 'rgba(2,6,18,0.46)');
+  night.addColorStop(0.32, 'rgba(2,6,18,0)');
+  night.addColorStop(0.68, 'rgba(2,6,18,0)');
+  night.addColorStop(1, 'rgba(2,6,18,0.46)');
   ctx.fillStyle = night;
   ctx.fillRect(0, far.y - 4, SCREEN.width, near.y - far.y + 8);
   // Lantern light adds to the dark glass rather than painting over it.
@@ -39,42 +39,43 @@ export function drawLanternPools(ctx, camera, time) {
       ctx.translate(base.x, base.y);
       ctx.scale(1, TILT_COS);
       const pool = ctx.createRadialGradient(0, 0, 6, 0, 0, reach);
-      pool.addColorStop(0, `rgba(255,168,72,${0.56 * flicker})`);
-      pool.addColorStop(0.3, `rgba(255,170,80,${0.3 * flicker})`);
-      pool.addColorStop(0.62, `rgba(255,176,96,${0.1 * flicker})`);
+      pool.addColorStop(0, `rgba(255,168,72,${0.48 * flicker})`);
+      pool.addColorStop(0.32, `rgba(255,164,76,${0.22 * flicker})`);
+      pool.addColorStop(0.65, `rgba(255,172,92,${0.07 * flicker})`);
       pool.addColorStop(1, 'rgba(255,176,96,0)');
       ctx.fillStyle = pool;
       ctx.fillRect(-reach, -reach, reach * 2, reach * 2);
       ctx.restore();
 
-      // The lantern's reflection: an amber column stretching from the board toward the centre line.
+      // The lantern's reflection: a soft amber shimmer stretching from the board toward the centre line.
       const colCenter = projectPoint(camera, x, side * (LANTERN_OFFSET - COLUMN_REACH), 0);
-      const colRx = 0.24 * colCenter.scale;
+      const colRx = 0.34 * colCenter.scale;
       const colRy = COLUMN_REACH * TILT_COS * colCenter.scale;
-      for (const [widthShare, inner, outer] of [
-        [1, `rgba(255,178,86,${0.44 * flicker})`, 'rgba(255,178,86,0)'],
-        [0.27, `rgba(255,238,196,${0.72 * flicker})`, 'rgba(255,238,196,0)'],
+      for (const [widthShare, rgb, innerAlpha, midAlpha] of [
+        [1, '255,172,80', 0.26, 0.08],
+        [0.42, '255,214,148', 0.24, 0.06],
       ]) {
         ctx.save();
         ctx.translate(colCenter.x, colCenter.y);
         ctx.scale((colRx * widthShare) / colRy, 1);
         const column = ctx.createRadialGradient(0, 0, 0, 0, 0, colRy);
-        column.addColorStop(0, inner);
-        column.addColorStop(1, outer);
+        column.addColorStop(0, `rgba(${rgb},${innerAlpha * flicker})`);
+        column.addColorStop(0.55, `rgba(${rgb},${midAlpha * flicker})`);
+        column.addColorStop(1, `rgba(${rgb},0)`);
         ctx.fillStyle = column;
         ctx.fillRect(-colRy, -colRy, colRy * 2, colRy * 2);
         ctx.restore();
       }
 
-      // And its glint near the inner face of the board.
+      // And its soft glint near the inner face of the board.
       const glintAt = projectPoint(camera, x, side * (LANTERN_OFFSET - 0.55), 0);
-      const glintR = 0.7 * glintAt.scale;
+      const glintR = 0.62 * glintAt.scale;
       ctx.save();
       ctx.translate(glintAt.x, glintAt.y);
-      ctx.scale(0.45, TILT_COS);
+      ctx.scale(0.55, TILT_COS);
       const glint = ctx.createRadialGradient(0, 0, 2, 0, 0, glintR);
-      glint.addColorStop(0, `rgba(255,236,190,${0.4 * flicker})`);
-      glint.addColorStop(1, 'rgba(255,220,160,0)');
+      glint.addColorStop(0, `rgba(255,224,168,${0.22 * flicker})`);
+      glint.addColorStop(1, 'rgba(255,210,140,0)');
       ctx.fillStyle = glint;
       ctx.fillRect(-glintR, -glintR, glintR * 2, glintR * 2);
       ctx.restore();

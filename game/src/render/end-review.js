@@ -106,7 +106,9 @@ function drawPointsMedallion(ctx, x, y, points, team) {
   ctx.beginPath();
   ctx.arc(x, y, 29, 0, Math.PI * 2);
   ctx.stroke();
-  haloText(ctx, team >= 0 ? String(points) : '0', x, y + 15, { size: 42, weight: '800', color: '#1a1004', align: 'center', haloWidth: 0 });
+  const numeralColor = team === 1 ? '#fff8f2' : '#1a1004';
+  const numeralHalo = team === 1 ? { halo: 'rgba(60,8,18,0.85)', haloWidth: 2.5 } : { haloWidth: 0 };
+  haloText(ctx, team >= 0 ? String(points) : '0', x, y + 15, { size: 42, weight: '800', color: numeralColor, align: 'center', ...numeralHalo });
 }
 
 /** Ice-plane layer of the end measure: dim wash, measuring tapes, light pools and pulsing rings. */
@@ -115,7 +117,7 @@ export function drawMeasureIce(ctx, camera, state, time) {
   if (!result) return;
   const reveal = Math.min(1, state.phaseTime / 1.2);
   ctx.save();
-  ctx.fillStyle = `rgba(6,10,26,${0.3 * reveal})`;
+  ctx.fillStyle = `rgba(6,10,26,${0.36 * reveal})`;
   ctx.fillRect(0, 112, 1280, 534);
   result.counting.forEach((stone, i) => {
     const share = Math.min(1, Math.max(0, reveal * result.counting.length - i));

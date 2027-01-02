@@ -427,8 +427,8 @@ export function drawSnowfall(ctx, camera, time, dt) {
     if (flake.x > SCREEN.width + 10) flake.x -= SCREEN.width + 20;
     if (flake.near) {
       const soft = ctx.createRadialGradient(flake.x, flake.y, 0, flake.x, flake.y, flake.r * 1.6);
-      soft.addColorStop(0, 'rgba(255,250,240,0.55)');
-      soft.addColorStop(0.45, 'rgba(255,240,215,0.22)');
+      soft.addColorStop(0, 'rgba(255,250,240,0.42)');
+      soft.addColorStop(0.45, 'rgba(255,240,215,0.16)');
       soft.addColorStop(1, 'rgba(255,240,215,0)');
       ctx.globalAlpha = 1;
       ctx.fillStyle = soft;
@@ -438,7 +438,7 @@ export function drawSnowfall(ctx, camera, time, dt) {
       ctx.fillStyle = '#ffffff';
       continue;
     }
-    ctx.globalAlpha = 0.35 + flake.r * 0.2;
+    ctx.globalAlpha = 0.22 + flake.r * 0.14;
     ctx.beginPath();
     ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
     ctx.fill();
